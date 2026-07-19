@@ -109,3 +109,36 @@ export type FetchRepositoriesResult =
   | { state: "success"; repositories: NormalizedRepository[] }
   | { state: "empty" }
   | { state: "error"; reason: GithubErrorReason; message: string };
+
+export interface RenderedReadme {
+  raw: string;
+  html: string;
+}
+
+export interface ReleaseInfo {
+  tagName: string;
+  name: string | null;
+  url: string;
+  publishedAt: string | null;
+  prerelease: boolean;
+}
+
+export interface PullRequestInfo {
+  number: number;
+  title: string;
+  url: string;
+  createdAt: string;
+}
+
+/** Selection-phase fields (docs/DATA_MODEL.md) — fetched only for one repository at a time. */
+export interface RepositoryDetail {
+  /** Per-language byte counts, e.g. { TypeScript: 12345, CSS: 678 }. */
+  languages: Record<string, number>;
+  readme: RenderedReadme | null;
+  releases: ReleaseInfo[];
+  openPullRequests: PullRequestInfo[];
+}
+
+export type FetchRepositoryDetailResult =
+  | { state: "success"; detail: RepositoryDetail }
+  | { state: "error"; reason: GithubErrorReason; message: string };

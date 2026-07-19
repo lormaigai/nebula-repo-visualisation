@@ -69,12 +69,10 @@ these updates.
 - **Tests required:** type-check, lint, production build — all run with
   real output; see `AUDIT_LOG.md` Entry 4. (Playwright is not required
   until M3.)
-- **Unresolved decisions:** exact design tokens and typography scale
-  remain provisional (palette direction is set in
-  `docs/VISUAL_LANGUAGE.md`; the CSS custom properties added in
-  `app/globals.css` for this milestone are explicitly placeholder values;
-  final values are fixed and recorded in `docs/VISUAL_LANGUAGE.md` during
-  M4's design pass).
+- **Unresolved decisions:** none remaining — the provisional design
+  tokens and typography scale were adopted as final in M4's design pass
+  and are recorded in `docs/VISUAL_LANGUAGE.md` ("Final palette and
+  typography").
 
 ---
 
@@ -155,33 +153,56 @@ these updates.
   `/projects` (semantic list with search, filters, and date-grouped
   timeline equivalent), `/projects/[repository]` detail pages, and
   `/about` — all working with no 3D rendering at all.
-- **Status:** not started
+- **Status:** completed — see `AUDIT_LOG.md` Entry 8
 - **Acceptance criteria:**
   - `/projects` renders a semantic, server-rendered list; browsing and
     links work with JavaScript disabled; search and filters (language,
     category, status, has-live-demo, featured) work as progressive
     enhancement; a year-grouped or date-sorted view provides the timeline
-    equivalent.
+    equivalent. ✅ `app/projects/page.tsx` + `app/projects/ProjectsExplorer.tsx`;
+    verified with Playwright's JS-disabled context and a full axe pass.
   - `/projects/[repository]` renders the full content checklist from
     `docs/EXPERIENCE_SPEC.md` as visible text/links: status, category,
     languages, award, relationships (linked), influencedProjects (linked,
     influence/legacy framing), experimental status, README (sanitized,
     heading-normalized, per the README rendering rules), screenshots with
-    alt text, releases, and open PRs.
-  - `/about` exists and is reachable from the site shell.
-  - Per-project Open Graph/social metadata renders on detail pages.
+    alt text, releases, and open PRs. ✅ `app/projects/[repository]/page.tsx`;
+    verified field-by-field against the checklist and against a real
+    repository's rendered output.
+  - `/about` exists and is reachable from the site shell. ✅ `app/about/page.tsx`,
+    linked from `app/layout.tsx`'s header nav on every route.
+  - Per-project Open Graph/social metadata renders on detail pages. ✅
+    `generateMetadata()` in `app/projects/[repository]/page.tsx`.
   - Fully keyboard-navigable with visible focus throughout; screen-reader
-    labels present on all interactive elements.
-  - Functions correctly with WebGL unavailable or disabled.
+    labels present on all interactive elements. ✅ Playwright keyboard tests
+    cover the site shell, landing CTAs, the `/projects` filter form, and a
+    real populated detail page's full link set (walked via repeated Tab).
+  - Functions correctly with WebGL unavailable or disabled. ✅ trivially —
+    no Three.js dependency exists anywhere in the project yet (M4+ scope).
   - Passes an `accessibility-reviewer` review with no critical/high
-    findings.
+    findings. ✅ Ran mid-milestone; it found 2 high-severity issues (focus
+    lost when "Clear filters" unmounted itself; GFM task-list checkboxes
+    with no accessible name) and 4 lower-severity ones — all fixed, with
+    new unit/e2e test coverage added for each; see Entry 8.
 - **Dependencies:** M2
-- **Relevant files:** `app/projects/*`, `app/about/*`, accessible
-  list/detail components
+- **Relevant files:** `app/projects/page.tsx`, `app/projects/ProjectsExplorer.tsx`,
+  `app/projects/[repository]/page.tsx`, `app/projects/[repository]/not-found.tsx`,
+  `app/about/page.tsx`, `app/layout.tsx`, `lib/github/detail.ts`,
+  `lib/markdown/render.ts`, `lib/projects/filter.ts`, `lib/projects/labels.ts`,
+  `playwright.config.ts`, `e2e/*.spec.ts`
 - **Tests required:** Playwright accessibility pass (axe or equivalent)
   including keyboard-only traversal and a JS-disabled smoke test;
-  `accessibility-reviewer` agent review.
-- **Unresolved decisions:** none — route naming resolved by D011.
+  `accessibility-reviewer` agent review. Done — 32 Playwright tests
+  (desktop + mobile) including axe scans (zero violations, including on a
+  real content-rich detail page), keyboard traversal, and JS-disabled
+  smoke tests; 106 unit tests via `node --test`; `accessibility-reviewer`
+  review completed with findings fixed. See `AUDIT_LOG.md` Entry 8.
+- **Unresolved decisions:** none blocking. `docs/EXPERIENCE_SPEC.md`'s
+  "nearest caption" image-alt heuristic was scoped down to "author-provided
+  alt text, else badge detection, else filename fallback" — true
+  caption-detection would require cross-token markdown AST analysis beyond
+  a per-token renderer hook; noted as a possible future refinement, not a
+  blocker.
 
 ---
 
@@ -191,42 +212,79 @@ these updates.
   deterministic layout engine (D014), the camera architecture (D015), the
   galaxy accessibility model in `docs/EXPERIENCE_SPEC.md`, and the galaxy
   search/filter DOM controls, within the performance budgets (D016).
-- **Status:** not started
+- **Status:** completed — see `AUDIT_LOG.md` Entry 9
 - **Acceptance criteria:**
   - Identical repository data produces identical star positions across
     reloads and sessions, and adding one repository leaves prior
     positions unchanged except direct collisions (both verified by the
-    layout unit tests specified in `docs/DATA_MODEL.md`).
+    layout unit tests specified in `docs/DATA_MODEL.md`). ✅
+    `lib/layout/layout.ts` (mulberry32 + FNV-1a, identity-hashed category
+    anchors, global spatial-hash collision resolution in ascending-id
+    order, seeded nudges + deterministic spiral overflow); 19 unit tests
+    in `lib/layout/*.test.ts` including both required stability tests,
+    input-order independence, and no-overlap invariants over crowded
+    fixtures.
   - Pan, zoom, and rotate work by mouse, touch (rotate/pan/pinch), and
-    keyboard (arrows/Shift+arrows/`+`/`-`/`0`), per
-    `docs/ARCHITECTURE.md`.
-  - Star keyboard navigation is a single-Tab-stop composite widget
-    (roving tabindex / `aria-activedescendant`) with a visible DOM focus
-    ring synced to the star's screen position; hover and keyboard focus
-    surface the same information card.
+    keyboard (arrows/Shift+arrows/`+`/`-`/`0`). ✅ Drei `CameraControls`
+    (D015, idle state only — fly-in is M5) in
+    `components/galaxy/CameraRig.tsx`; mouse/touch are the library's
+    native mappings; keyboard verified by Playwright (rotate, pan, zoom,
+    and `0`-reset each assert real camera movement via the
+    `window.__nebula` hook).
+  - Star keyboard navigation is a single-Tab-stop composite widget with a
+    visible DOM focus ring synced to the star's screen position; hover
+    and keyboard focus surface the same information card. ✅
+    `components/galaxy/StarListbox.tsx` (`aria-activedescendant`,
+    stable-order options, arrows/Home/End; Enter/Space deliberately
+    swallowed — selection is M5) + per-frame focus-ring/card projection
+    in `components/galaxy/Stars.tsx`; Playwright asserts one-Tab-stop
+    behavior, roving active descendant, ring/card visibility, and
+    hover/focus card parity.
   - Galaxy search and filter DOM controls work by mouse, touch, and
-    keyboard, filtering over already-loaded list data with no GitHub
-    requests per keystroke.
+    keyboard, with no GitHub requests per keystroke. ✅
+    `components/galaxy/GalaxyControls.tsx` reusing `lib/projects/filter`
+    semantics; Playwright asserts filtering works and records zero
+    github.com requests during search.
   - WebGL detection is client-side context creation; failure renders the
-    accessible experience inline (with `?repo=` deep links resolving to
-    the project's accessible detail), and `webglcontextlost` degrades
-    gracefully — no blank/frozen canvas.
-  - Rendering budgets hold (D016): stars as one InstancedMesh, ≤ 100 draw
-    calls, DPR capped 2/1.5, loops pause when hidden, 3D chunk
-    lazy-loaded on `/universe` only and ≤ 400 KB gzip, non-3D routes ship
-    no Three.js.
-  - Frame rate ≥ 30 fps sustained on mid-tier mobile emulation; degrades
-    gracefully, never crashes the tab.
+    accessible experience inline with `?repo=` resolving to the
+    accessible detail; `webglcontextlost` degrades gracefully. ✅
+    `use-webgl-support.ts` probes before the 3D chunk downloads;
+    `GalaxyFallback` renders `ProjectsExplorer` inline;
+    `CanvasLifecycle.tsx` gives one restore attempt per loss event, then
+    tears down. Playwright runs a WebGL-disabled Chromium and verifies
+    the inline fallback and the deep-link redirect.
+  - Rendering budgets hold (D016). ✅ Measured: stars are one
+    InstancedMesh — 3 draw calls total (+ glow sprite Points + seeded
+    background dust); DPR `[1,2]` fine-pointer / `[1,1.5]` coarse;
+    frameloop `never` when hidden/offscreen, `demand` under reduced
+    motion (Playwright verifies frames stop advancing), `always`
+    otherwise; 3D chunk 243.9 KB gzip lazy-loaded on `/universe` only;
+    zero Three.js bytes on `/`, `/projects`, `/projects/[repository]`,
+    `/about` (network-capture measurement).
+  - Frame rate ≥ 30 fps sustained on mid-tier mobile emulation. ✅ 50 fps
+    measured over 3 s (including a drag interaction) on Pixel 7
+    emulation with 4× CPU throttling; zero console errors.
 - **Dependencies:** M2, M3 (the non-WebGL fallback must already exist)
-- **Relevant files:** `components/galaxy/*`, `lib/layout/*`
-- **Tests required:** deterministic-layout unit tests (reproducibility +
-  add-a-repo stability), Playwright keyboard-navigation test for the
-  composite widget, `threejs-reviewer` agent review, `visual-qa` skill
-  run against the budgets.
-- **Unresolved decisions:** none — PRNG and collision approach resolved
-  by D014; budgets by D016. Final palette/typography values are fixed in
-  this milestone's design pass and recorded in
-  `docs/VISUAL_LANGUAGE.md`.
+- **Relevant files:** `components/galaxy/*`, `lib/layout/*`,
+  `lib/motion/motion-preference.tsx`, `app/universe/*`, `app/layout.tsx`,
+  `app/globals.css`, `e2e/galaxy.spec.ts`, `e2e/galaxy-fallback.spec.ts`
+- **Tests required:** all done — deterministic-layout unit tests (19; 130
+  unit tests total), Playwright composite-widget keyboard test (78 e2e
+  tests pass, desktop + mobile, including axe on the live galaxy with
+  zero violations), `threejs-reviewer` review (no critical/high; medium
+  context-loss finding fixed, low findings fixed or recorded),
+  `accessibility-reviewer` review (no critical/high; both medium
+  findings fixed), and a manual visual-qa pass against the budgets
+  (screenshots, error/empty/loading states, console errors — see
+  `AUDIT_LOG.md` Entry 9).
+- **Unresolved decisions:** none. Final palette/typography recorded in
+  `docs/VISUAL_LANGUAGE.md` this milestone. Noted for later milestones:
+  (a) non-3D routes ship ~151 KB gzip JS vs. D016's 130 KB budget —
+  dominated by the Next 16/React 19 framework baseline, re-verified in
+  M7; (b) activity brightness tiers freeze at mount (`now` captured
+  once) — cosmetic, only visible in very long-lived tabs; (c) filter
+  checkboxes are 24 px (AA floor) — M7 owns the ≥ 44 px DOM touch-target
+  pass.
 
 ---
 

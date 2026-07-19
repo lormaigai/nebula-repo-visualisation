@@ -853,3 +853,450 @@ recorded as "run" or "passed" without actual output behind it.
   M0–M2. Do not push. Do not start M3 — awaiting explicit instruction, per
   `CLAUDE.md`.
 
+  (Commit created immediately after this entry: `530cacb`, "feat: establish
+  Nebula foundation and GitHub data pipeline", 48 files. Not pushed.)
+
+---
+
+## Entry 8 — 2026-07-18T09:53:52Z
+
+- **Objective:** Ship M3 — Accessible two-dimensional portfolio:
+  `/projects` (list, search/filter, year-grouped view), `/projects/[repository]`
+  (full content checklist, README rendering, per-project OG metadata), and
+  `/about`, all fully accessible and independent of WebGL. Invoked via
+  `/ship-milestone M3` directly after the M0–M2 checkpoint commit.
+- **Context inspected:** `PROGRESS.md` (M2 `completed`, dependency
+  satisfied), `docs/EXPERIENCE_SPEC.md` (full accessible-surface content
+  checklist, README rendering rules, reduced-motion rules),
+  `docs/ARCHITECTURE.md` (three-honest-states error handling, D011 route
+  architecture), `docs/DATA_MODEL.md` (selection-phase fields:
+  `languages`/`readme`/`releases`/`openPullRequests`, explicitly **not**
+  fetched in M2's list phase). Confirmed no `app/projects/[repository]`,
+  `app/about`, `lib/markdown`, or `lib/projects` existed yet.
+- **Actions performed:**
+  - Added `octokit`-adjacent selection-phase fetchers in `lib/github/detail.ts`:
+    `languages`, `readme` (base64-decoded, 404 handled as `null` — not an
+    error — everything else propagates to the shared `classifyGithubError`),
+    `releases`, `openPullRequests`, fetched in parallel via `Promise.all`.
+  - Chose `marked` + `sanitize-html` as new runtime dependencies for
+    markdown→sanitized-HTML rendering (`lib/markdown/render.ts`) — no
+    markdown/sanitization library exists in the approved stack, and
+    hand-rolling one isn't reasonable; same judgment call precedent as
+    M1's Prettier and M2's test-runner choice. Implemented the three
+    EXPERIENCE_SPEC README rules via `marked`'s per-token renderer-override
+    API (confirmed the exact v18 token-object signature by reading
+    `node_modules/marked/lib/marked.d.ts` and running the default
+    renderer's compiled source, rather than guessing): heading demotion
+    (one level, capped at h6), image alt fallback (author alt text →
+    badge-hostname/path detection → filename-derived text), and code
+    blocks wrapped in `<pre tabindex="0" role="region" aria-label="...">`.
+    Verified with a manual smoke script (heading demotion, badge
+    detection, XSS payloads via `<script>`/`javascript:`/`onerror`) before
+    writing formal tests, then deleted the script.
+  - Built `lib/projects/filter.ts` (pure `matchesFilters` predicate,
+    `groupByYear` — newest year and newest-within-year first, a
+    presentation-only order distinct from M2's canonical ascending stable
+    sort — plus `uniqueLanguages`/`uniqueCategories`) and
+    `lib/projects/labels.ts` (`repoNameFromFullName`, `formatProjectStatus`).
+  - Built `app/projects/page.tsx` (server component; three honest states —
+    success/empty/error, error copy distinguishes rate-limit from generic
+    failure) and `app/projects/ProjectsExplorer.tsx` (client component
+    owning search/filter state and the year-grouped list; server-renders
+    fully with JS disabled since Next.js SSRs client components' initial
+    HTML too — verified, not assumed).
+  - Built `app/projects/[repository]/page.tsx`: `generateStaticParams()`
+    pre-renders every known repo at build time; `generateMetadata()` and
+    the page component both resolve the repository via a `findRepository()`
+    helper; full EXPERIENCE_SPEC content checklist rendered (title/summary/
+    description, project-links nav, language breakdown, screenshots,
+    rendered README, releases, open PRs, relationships, influencedProjects
+    under a "Legacy" heading framed as "This project's ideas live on
+    in:" — never failure framing, per `docs/VISUAL_LANGUAGE.md`).
+  - Built `app/about/page.tsx` and added an "About" link to
+    `app/layout.tsx`'s header nav (reachable from every route).
+  - Added `.prose-readme` styles to `app/globals.css` for the rendered
+    README content (no typography plugin dependency — hand-written,
+    consistent with the existing design tokens).
+  - **Found and fixed two real bugs during manual verification, not just
+    written test coverage:**
+    1. A route-level `app/projects/loading.tsx` file created a streaming
+       Suspense boundary spanning the *entire* `/projects/*` subtree,
+       including the unrelated `/projects/[repository]` dynamic route.
+       Next.js cannot rewrite an HTTP status code after a stream starts
+       flushing, so `notFound()` inside the detail page could never
+       produce a real 404 — it fell back to `200` + `<meta name="robots"
+       content="noindex">`. Found by curling a nonexistent project slug
+       and inspecting the raw response (not just reading code). Fixed by
+       deleting the file and wrapping only `/projects`' own async data
+       fetch in a component-local `<Suspense>` inside `page.tsx`, which
+       does not leak into sibling routes. Re-verified: nonexistent slug
+       now returns a genuine `404 Not Found`.
+    2. While re-testing the fix above, exhausted the real unauthenticated
+       GitHub rate limit from repeated testing across M2 and M3
+       (`curl https://api.github.com/rate_limit` → `core.remaining: 0`).
+       This exposed that `findRepository()` treated "repository-list
+       fetch failed" and "repository genuinely not in the list" as the
+       same `null` result, both triggering `notFound()` — meaning a
+       transient GitHub outage or rate limit would incorrectly 404 a
+       *real* project's page. Refactored `findRepository()` to a 3-state
+       discriminated union (`found`/`not-found`/`error`); the `error`
+       state now renders an honest "Project unavailable right now"
+       message (rate-limit-specific copy) instead of a false 404.
+       Verified live, while still rate-limited: both a real repo slug
+       (`orbit`) and a fake one correctly rendered the honest error page,
+       and `/projects` itself showed the equivalent honest error state —
+       confirming all three honest states are distinct in practice, not
+       just in the type system.
+  - Added `@playwright/test` and `@axe-core/playwright` as new
+    devDependencies — required because `PROGRESS.md`'s M3 "Tests
+    required" field explicitly names "Playwright accessibility pass (axe
+    or equivalent)"; this is the first milestone to need them. Installed
+    the Chromium browser (`npx playwright install chromium --with-deps`).
+    Wrote `playwright.config.ts` (desktop + mobile projects, `webServer`
+    running a real production build+start).
+  - Wrote 106 unit tests (Node's built-in `node:test`, same approach as
+    M2 — no new test-framework dependency) across `lib/github/detail.test.ts`,
+    `lib/markdown/render.test.ts`, `lib/projects/filter.test.ts`,
+    `lib/projects/labels.test.ts`.
+  - Wrote 28 initial Playwright tests (`e2e/accessibility.spec.ts` — axe
+    scans across 5 routes; `e2e/js-disabled.spec.ts`; `e2e/keyboard.spec.ts`)
+    designed to gracefully skip data-dependent assertions (via
+    `test.skip`) rather than hard-fail when the GitHub pipeline is
+    unavailable (relevant given the rate-limit exhaustion above) — a
+    deliberate resilience choice, not a way of avoiding real coverage.
+  - Ran `accessibility-reviewer` (fresh context, read-only) against the
+    full M3 surface. It found:
+    - **High:** clicking "Clear filters" unmounted the button (it was
+      conditionally rendered only `{hasActiveFilters && ...}`), destroying
+      keyboard/screen-reader focus with no restoration. Fixed by always
+      rendering the button (removed the conditional entirely, along with
+      the now-unused `hasActiveFilters` variable) rather than disabling it
+      — disabling a focused element also force-blurs it in browsers, which
+      would have reintroduced the same problem.
+    - **High:** GFM task-list checkboxes (`- [x] done`) rendered as bare
+      `<input>` elements with no accessible name — marked's default output
+      leaves the checkbox and its text as unassociated siblings. Fixed
+      with a custom `listitem` renderer override (confirmed the exact
+      token shape — `token.tokens[0]` is a synthetic `checkbox` token,
+      `token.checked`/`token.task` live directly on the `ListItem` token —
+      by running a throwaway inspection script against real `marked`
+      output rather than guessing) that wraps the checkbox and its text
+      in a `<label>`.
+    - **Moderate:** README tables had no scrollable-overflow treatment
+      (unlike code blocks), risking page-level horizontal scroll on
+      narrow viewports for a wide table; and `<th>` couldn't carry
+      `scope` even if a future renderer added it, since the sanitizer's
+      allowlist only permitted `align`. Fixed with a custom `table`
+      renderer override (wraps in the same `<div tabindex="0" role="region"
+      aria-label="Table">` pattern as code blocks; emits `scope="col"` on
+      header cells) and widened `sanitize-html`'s allowlist (`div`,
+      `label` tags; `scope` on `th`).
+    - **Low/moderate:** filter checkboxes were 16×16px, under WCAG 2.5.8's
+      24×24 AA minimum. Bumped to 24×24 (`h-6 w-6`).
+    - **Low:** the results-count live region wasn't `aria-atomic`. Added
+      `aria-atomic="true"`.
+    - **Low (not acted on):** heading demotion caps README h5/h6 both to
+      `<h6>` — an inherent, accepted consequence of EXPERIENCE_SPEC's
+      literal "demoted one level" wording combined with HTML's 6-level
+      cap, not a bug to work around.
+  - Added unit test coverage for both renderer fixes (task-list
+    `<label>` wrapping, table wrapping + `scope`) to
+    `lib/markdown/render.test.ts` (5 new tests, 106 total) and two new
+    Playwright tests: an axe scan against a real, populated
+    `/projects/[repository]` page (previously the axe suite only ever
+    exercised a 404 variant of that route — the single most
+    accessibility-relevant new surface, rendered third-party README HTML,
+    was never automatically scanned) and a keyboard-traversal test that
+    Tabs through an entire real detail page's link set. Neither test was
+    skipped when run — real project data was available, confirming both
+    exercised actual content, not just the fallback path.
+  - Ran `independent-verifier` (fresh context) in parallel with the
+    accessibility review. It confirmed the implementation and both bug
+    fixes were genuinely correct (ran its own `type-check`/`test`/`build`/
+    `playwright test`, and independently curled a live built+started
+    server to confirm the 404-status fix), but correctly flagged that at
+    the point it ran: `PROGRESS.md`/`AUDIT_LOG.md` had not yet been
+    updated for M3 (true — those steps were still pending, not skipped),
+    and — a genuinely new, separate finding — that `findRepository()`
+    (used by both `generateMetadata` and the page component) had no
+    *proven* single-fetch-per-request guarantee, only an assumed one
+    riding on Next's implicit fetch memoization working through Octokit's
+    custom fetch wrapper. Made this explicit and certain rather than
+    assumed: wrapped the `getRepositories()` call in `app/projects/[repository]/page.tsx`
+    with React's `cache()`.
+- **Commands executed (with real output):**
+  - `npm install --cache <scratchpad>/npm-cache` (root-owned-cache
+    workaround, same as M1/M2) → `added 25 packages, and audited 453
+    packages in 37s` for marked/sanitize-html/playwright/axe.
+  - `npx playwright install chromium --with-deps` → downloaded Chromium
+    + Chrome Headless Shell + ffmpeg successfully (no sudo needed on
+    macOS; `--with-deps` is a no-op there).
+  - `npm run type-check` → clean at every stage, including after every
+    fix.
+  - `npm test` (`node --test 'lib/**/*.test.ts'`) → progressed
+    56→101→106 tests as files were added; final run: `tests 106, pass
+    106, fail 0`. One self-authored test had a wrong assumption (expected
+    `new URL("not a url", base)` to throw — it doesn't, WHATWG URL is
+    lenient with a base) — fixed the test, not the code, since the code's
+    actual empty-basename fallback path was correct and just needed a
+    genuinely-empty-basename input to exercise it.
+  - `npm run lint` → clean at every stage.
+  - `npx prettier --check .` → clean after each `--write` pass.
+  - `npm run build` (`next build`) → `24/24` static pages generated,
+    including 17 real `generateStaticParams()`-driven `/projects/[repository]`
+    pages fetched from the live GitHub API during the build that
+    happened *before* rate-limit exhaustion.
+  - `npx playwright test` → `28 passed` (initial), then `32 passed`
+    (desktop + mobile) after adding the two detail-page tests — real
+    output captured each time, not claimed.
+  - `curl https://api.github.com/rate_limit` → `core.remaining: 0`,
+    confirming the live rate-limit-exhaustion condition used to verify
+    the `findRepository()` fix was real, not hypothetical.
+  - `curl -sv .../projects/<nonexistent-slug>` → `HTTP/1.1 404 Not
+    Found` after the `loading.tsx` fix (was `200 OK` before).
+- **Tests/checks performed and results:** `tsc --noEmit` (pass), `eslint`
+  (pass), `prettier --check` (pass), `next build` (pass, 24 routes), 106
+  unit tests (pass), 32 Playwright tests across desktop+mobile including
+  axe scans with zero violations on 6 routes — including a real
+  content-populated detail page — keyboard traversal, and JS-disabled
+  smoke tests (pass), `accessibility-reviewer` review (2 high + 4
+  lower-severity findings, all fixed and re-verified), `independent-verifier`
+  review (confirmed implementation correctness and both bug fixes live;
+  flagged the then-pending docs update, now done, and the fetch-dedup
+  assumption, now made explicit via `cache()`).
+- **Decisions made:**
+  - `marked` + `sanitize-html` as new runtime dependencies for README
+    rendering (no alternative exists in the approved stack).
+  - `@playwright/test` + `@axe-core/playwright` as new devDependencies,
+    directly mandated by `PROGRESS.md`'s M3 "Tests required" field.
+  - Scoped EXPERIENCE_SPEC's "nearest caption" image-alt fallback down to
+    author-alt-text → badge-detection → filename-derived text; true
+    caption detection needs cross-token AST analysis beyond marked's
+    per-token renderer hook.
+  - "Clear filters" is always rendered (never conditionally unmounted or
+    disabled) to eliminate an entire class of focus-loss bugs, at the
+    minor cost of the button being clickable when it would be a no-op.
+- **Unresolved risks:**
+  - The user's global `~/.npm` cache is still root-owned (same
+    unaddressed risk since M1/M2).
+  - `npm audit`'s 2 moderate advisories remain uninvestigated.
+  - GitHub's unauthenticated rate limit (60 req/hour) is easy to exhaust
+    during active development/testing, as this session demonstrated
+    firsthand — worth configuring a `GITHUB_TOKEN` for future development
+    sessions (optional server-only enhancement already supported by
+    `lib/github/client.ts` since M2), though not required for correctness.
+  - `data/site.ts`'s `topicCategoryMap` remains empty pending real author
+    curation (unchanged since M2).
+- **Git status at this point:** all M3 changes are new, untracked/modified
+  files on top of the M0–M2 checkpoint commit (`530cacb`). No commit,
+  push, or deploy — none requested for this milestone yet.
+- **Next action:** M3 is complete and verified. Awaiting explicit user
+  permission before any commit; awaiting explicit instruction before
+  starting M4, per `CLAUDE.md` and the `ship-milestone` skill's
+  one-milestone-per-invocation rule.
+
+
+---
+
+## Entry 9 — 2026-07-19T00:52:06Z
+
+- **Objective:** Ship M4 — Deterministic three-dimensional galaxy: the
+  R3F galaxy scene on `/universe` driven by the deterministic layout
+  engine (D014), camera architecture (D015, idle state only), the galaxy
+  accessibility model (single-Tab-stop composite widget, focus ring,
+  info card), galaxy search/filter DOM controls, WebGL
+  detection/fallback/context-loss handling, and the D016 rendering
+  budgets. Invoked via `/ship-milestone M4`.
+- **Context inspected:** `CLAUDE.md`; `PROGRESS.md` (M2/M3 both
+  `completed` — dependencies satisfied); `docs/DATA_MODEL.md` (D014
+  layout spec and its two required stability tests);
+  `docs/ARCHITECTURE.md` (camera D015, budgets D016, WebGL
+  detection/fallback, reduced-motion architecture); `docs/DECISIONS.md`
+  (D014–D016); `docs/EXPERIENCE_SPEC.md` (galaxy section, landing
+  toggle); `docs/VISUAL_LANGUAGE.md` (palette direction, visual-quality
+  criteria); existing implementation (`app/universe/page.tsx` stub,
+  `app/layout.tsx`, `app/globals.css` tokens, `lib/github/*`,
+  `lib/projects/filter.ts` + `ProjectsExplorer` for shared filter
+  semantics, `playwright.config.ts`, `e2e/*`).
+- **Actions performed:**
+  - Installed the approved 3D stack: `three@0.185.1`,
+    `@react-three/fiber@9.6.1` (React 19-compatible), 
+    `@react-three/drei@10.7.7`, `@types/three` (dev).
+  - Built the deterministic layout engine `lib/layout/hash.ts`
+    (FNV-1a, mulberry32) and `lib/layout/layout.ts` exactly per D014:
+    category anchors keyed to `hash(categoryName)` (angle + fixed radius
+    band — never ordinal), seeded polar star offsets in a fixed-radius
+    disc with y-jitter, star size as a clamped log of `repositorySize`
+    overridden by `projectScale`, and collision avoidance over a global
+    3D spatial hash processed in ascending-id order with seeded fixed
+    nudge directions and a golden-angle outward-spiral overflow rule.
+    Output ordered by the M2 stable comparator.
+  - Unit tests `lib/layout/hash.test.ts` + `lib/layout/layout.test.ts`
+    (19 tests): known FNV-1a reference values as a "every star moves if
+    this changes" regression anchor; same-input deep-equality;
+    input-order independence; add-a-repo stability including a
+    collision-heavy 60-star fixture; global cross-constellation
+    no-overlap invariants (100-star two-batch fixture); comparator
+    ordering; size clamping/override. Plus
+    `components/galaxy/star-colors.test.ts` (tone determinism, activity
+    tiers). Test glob widened to `components/**/*.test.ts`;
+    `star-colors.ts` uses a relative extensioned import so `node --test`
+    resolves it.
+  - Built the galaxy rendering layer in `components/galaxy/`:
+    - `Galaxy.tsx` — orchestrator: `layoutGalaxy` memo, filter state
+      (reusing `lib/projects/filter`), derived (not effect-adjusted)
+      hover/active validity, DPR `[1,2]`/`[1,1.5]` from
+      `(any-pointer: fine)`, frameloop policy
+      (`never` when tab hidden or canvas offscreen via
+      `visibilitychange` + IntersectionObserver, `demand` under reduced
+      motion, `always` otherwise), and the DOM overlays (focus ring +
+      shared hover/keyboard info card, `aria-hidden`, positioned
+      per-frame).
+    - `Stars.tsx` — all stars as ONE `InstancedMesh` (over-allocated
+      capacity bucketed by 64 so data changes don't reallocate;
+      `dispose={null}` with explicit ownership comment), per-instance
+      color = language tone × activity tier × filter dim × highlight;
+      glow as one additive `Points` layer with a generated radial
+      sprite texture (the documented no-bloom strategy); gentle ≤30-day
+      activity pulse gated on `!reducedMotion`; screen-space picking
+      with a 22 px minimum radius (~44 px effective hit areas), touch
+      tap-to-inspect; per-frame DOM sync of ring/card via refs (no
+      React state per frame).
+    - `CameraRig.tsx` — Drei `CameraControls` (D015; no second control
+      system), home pose saved via `saveState`, exported
+      `HOME_CAMERA_POSITION` shared with the Canvas camera prop;
+      `applyCameraKey` implements arrows/Shift+arrows/`+`/`-`/`0`;
+      reduced motion zeroes smoothing and disables animated transitions.
+    - `CanvasLifecycle.tsx` — `webglcontextlost` handling (one restore
+      attempt per loss event — re-armed on successful restore after the
+      threejs-reviewer finding — 4 s timeout, then teardown) and the
+      `window.__nebula` debug hook (drawCalls/frame/cameraPosition) used
+      by Playwright and QA to verify budgets against the real renderer.
+    - `BackgroundDust.tsx` — 700 seeded static background points (fixed
+      seed, no unseeded randomness), one draw call.
+    - `StarListbox.tsx` — the composite widget: `role="listbox"` +
+      `aria-activedescendant`, sr-only options in stable order,
+      arrows/Home/End, Enter/Space swallowed (selection is M5), stable
+      accessible name with instructions via `aria-describedby`.
+    - `GalaxyControls.tsx` — search + filters overlay (details
+      disclosure, selects, checkboxes, always-mounted Clear filters per
+      the M3 focus-loss lesson, `aria-live` result count, link to
+      `/projects`).
+    - `GalaxyFallback.tsx` + `use-webgl-support.ts` — context-creation
+      probe (cached, `useSyncExternalStore`), inline accessible
+      experience reusing `ProjectsExplorer`.
+  - `app/universe/UniverseClient.tsx` — probes WebGL BEFORE requesting
+    the 3D chunk (`next/dynamic` `ssr:false`), so unsupported visitors
+    never download Three.js; `?repo=` (validated against the GitHub
+    name charset) resolves to `/projects/[repository]` in fallback
+    mode. `app/universe/page.tsx` — server fetch with the three honest
+    states (loading/empty/error, rate-limit copy distinguished, error
+    links to `/projects`).
+  - Reduced-motion architecture (`lib/motion/motion-preference.tsx`):
+    single `motionPreference` = `prefers-reduced-motion` OR persisted
+    manual toggle (localStorage, `useSyncExternalStore` stores, mirrored
+    to `<html data-reduced-motion>`); `MotionToggle` (role="switch")
+    added to the site-shell header in `app/layout.tsx` — scope call:
+    EXPERIENCE_SPEC requires the toggle "before any motion-heavy
+    experience begins" and M4 introduces the first motion-heavy surface;
+    M7 still verifies coverage everywhere. Matching CSS suppression
+    rules added to `app/globals.css`.
+  - Design pass: adopted the provisional M1 tokens as final (already
+    shipped across M3 surfaces, on-direction, contrast-checked) and
+    recorded them plus the eight star tones with language pins, the
+    activity brightness tiers, and the typography scale in
+    `docs/VISUAL_LANGUAGE.md`; documented the deliberate
+    `role="application"` camera viewport (and its "canvas-only child"
+    constraint) in `docs/ARCHITECTURE.md`; updated `PROGRESS.md` M1's
+    resolved token note.
+  - e2e: `e2e/galaxy.spec.ts` (rendering, draw-call budget via the
+    debug hook, composite-widget single-Tab-stop/roving/Home/End,
+    focus-ring + card parity, zero-GitHub-request filtering, Clear
+    filters focus retention, keyboard camera rotate/pan/zoom/reset with
+    real camera-position assertions, reduced-motion demand rendering)
+    and `e2e/galaxy-fallback.spec.ts` (Chromium launched with
+    `--disable-webgl` etc.: inline fallback, no canvas, `?repo=`
+    redirect to the accessible detail).
+- **Commands executed and real results:**
+  - `npm run lint` — clean (after fixing 9 initial React-compiler
+    errors properly: `useSyncExternalStore` for media/visibility/
+    storage/WebGL probes instead of set-state-in-effect; derived
+    hover/active validity instead of adjustment effects; ref-routed
+    uniform mutation; effect-scoped picking-state ref write).
+  - `npm run type-check` — clean (strict, no suppressions anywhere).
+  - `npm test` — 130/130 pass (was 106 pre-M4).
+  - `npx playwright test` — **78/78 pass** (desktop + mobile), including
+    all M3 suites and axe on the live galaxy with zero violations.
+  - Bundle measurement (network capture + gzip): `/universe` 3D chunk
+    **243.9 KB gzip** (budget ≤ 400 KB), lazy-loaded there only; **zero
+    Three.js bytes** on `/`, `/projects`, `/projects/[repository]`,
+    `/about`.
+  - Performance: Pixel 7 emulation + 4× CPU throttle: **50 fps** over
+    3 s including a drag interaction (budget ≥ 30 fps); **3 draw calls**
+    (budget ≤ 100); zero console errors on desktop and mobile.
+  - Visual QA pass on the running production build: desktop/mobile/
+    focus/filters screenshots inspected (controls legible over canvas,
+    focus ring + card render at the star, calm idle scene); error state
+    exercised for real by building with an invalid `GITHUB_TOKEN` —
+    `/universe` renders "The galaxy can't load right now" with a
+    "Try the projects list instead" link (then rebuilt cleanly).
+  - `threejs-reviewer` — no critical/high. Medium (context-loss
+    recovery permanently armed after first restore) **fixed**
+    (re-arm per loss event); low: `dispose={null}` **added**, dead
+    `glowGeometryRef` **removed**, home-pose duplication **unified**;
+    frozen-`now` activity tier accepted as cosmetic (recorded in
+    PROGRESS).
+  - `accessibility-reviewer` — no critical/high. Medium: moving-target
+    listbox `aria-label` **fixed** (stable name + `aria-describedby`
+    instructions outside the listbox, since `listbox` permits only
+    `option` children); undocumented `role="application"` **fixed** by
+    documenting rationale + constraint in `docs/ARCHITECTURE.md` and in
+    code. Low: card/panel overlap mitigated (controls raised to z-20 so
+    interactive controls always win; residual corner-case tuck-under
+    left for M7's visual pass); 24 px filter checkboxes (AA floor)
+    deferred to M7's explicit ≥ 44 px DOM touch-target criterion;
+    Suspense fallback live-region pattern is pre-existing/M3-accepted,
+    noted for awareness.
+- **Decisions made:**
+  - Glow via one additive `Points` sprite layer alongside the star
+    `InstancedMesh` (3 draw calls total) — implements the documented
+    "glow with sprite textures, no bloom" strategy without violating
+    "stars as one InstancedMesh."
+  - Screen-space nearest-star picking (≥ 22 px radius) instead of
+    raycast padding — exact 44 px effective hit areas, simpler and
+    cheaper at portfolio scale.
+  - Star selection (Enter/Space, `?repo=` setting, fly-in) deliberately
+    NOT implemented — M5 scope; the widget swallows the keys with a
+    comment saying so.
+  - `page.emulateMedia({ reducedMotion })` used in e2e instead of
+    `test.use({ reducedMotion })` — the context-option form verifiably
+    did not reach `matchMedia` in Playwright 1.61.1 here (reproduced in
+    isolation with a minimal spec; the emulateMedia form works and the
+    test additionally asserts the app observed the preference before
+    sampling frames).
+  - `e2e/__qa.spec.ts` (a leftover M3 QA screenshot helper writing to a
+    dead scratchpad path) left untouched — not this milestone's file to
+    delete silently; flagged here for cleanup consideration.
+- **Unresolved risks:**
+  - Non-3D routes ship ~151 KB gzip JS vs. D016's 130 KB HTML-route
+    budget — dominated by the Next 16 + React 19 framework baseline,
+    not M4 code (M4 added no Three.js to those routes). Not an M4
+    acceptance criterion; must be confronted in M7's budget
+    verification.
+  - Activity brightness tiers freeze at mount (`now` captured once) —
+    cosmetic staleness in very long-lived tabs only.
+  - Headless SwiftShader is a proxy for real mid-tier mobile GPUs; M7
+    re-verifies performance with fuller instrumentation.
+- **Git status:** all work uncommitted in the working tree per the
+  no-commit-without-permission rule. New: `lib/layout/*`,
+  `lib/motion/*`, `components/galaxy/*`, `app/universe/UniverseClient.tsx`,
+  `e2e/galaxy.spec.ts`, `e2e/galaxy-fallback.spec.ts`. Modified:
+  `app/universe/page.tsx`, `app/layout.tsx`, `app/globals.css`,
+  `package.json`/`package-lock.json`, `PROGRESS.md`,
+  `docs/VISUAL_LANGUAGE.md`, `docs/ARCHITECTURE.md`, `AUDIT_LOG.md`
+  (this entry). M0–M3 work from the prior session also remains
+  uncommitted on `main`.
+- **Next action:** M4 is complete and verified. Awaiting explicit user
+  permission before any commit; awaiting explicit instruction before
+  starting M5 (fly-in and solar system), per `CLAUDE.md` and the
+  `ship-milestone` skill's one-milestone-per-invocation rule.

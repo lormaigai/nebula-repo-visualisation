@@ -149,6 +149,26 @@ Rules:
   return, so Escape/Back/close all land the visitor exactly where they
   were.
 
+## Galaxy keyboard surfaces (M4)
+
+The galaxy exposes two separate keyboard tab stops, deliberately kept on
+separate elements so their arrow-key semantics never conflict:
+
+- **The camera viewport** — the element wrapping the canvas is focusable
+  and carries `role="application"`, so screen readers hand raw arrow-key
+  events to the camera controls instead of consuming them for virtual-
+  buffer navigation. This is a deliberate, contained use of an otherwise
+  sparingly-used role: the element's only child is the WebGL `<canvas>`
+  (which has no accessible content of its own), so application mode hides
+  nothing from assistive technology. **Constraint: no accessible content
+  may ever be added inside this element** — labels, cards, and the star
+  list are siblings layered above it, never children.
+- **The star listbox** — a single-Tab-stop composite widget
+  (`role="listbox"` + `aria-activedescendant`, see
+  `docs/EXPERIENCE_SPEC.md`) whose options mirror the visible stars in
+  stable order. Screen-reader users browse repositories here; the
+  viewport exists for spatial camera control.
+
 ## URL and selected-project state
 
 Selecting a repository sets `?repo=<name>` on `/universe` via router

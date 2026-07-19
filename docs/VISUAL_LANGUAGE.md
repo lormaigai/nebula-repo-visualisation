@@ -81,9 +81,63 @@ star/archived entry — never a black hole.
 
 Deep near-black blues and greys for space; warm, differentiated star
 tones keyed to language; a single restrained accent for interactive
-states. No saturated neon-purple wash, no rainbow gradients. The final
-palette and typography scale are fixed in M4's design pass and recorded
-here when chosen.
+states. No saturated neon-purple wash, no rainbow gradients.
+
+## Final palette and typography (fixed in M4's design pass)
+
+The provisional M1 tokens were adopted as final: they had already shipped
+across M3's accessible surfaces, match the palette direction, and pass
+contrast checks — churning them would restyle finished surfaces for no
+informational gain.
+
+### UI tokens (`app/globals.css`)
+
+| Token | Value | Role |
+|---|---|---|
+| `--color-background` | `#05070d` | Space / page background (also the WebGL clear color) |
+| `--color-surface` | `#0c1120` | Panels, cards, overlays (85–90% opacity + blur over canvas) |
+| `--color-foreground` | `#e7eaf3` | Primary text (≈ 16.5:1 on background) |
+| `--color-muted` | `#8b93ab` | Secondary text (≈ 6.3:1 on background) |
+| `--color-border` | `#1c2333` | Hairlines, control borders |
+| `--color-accent` | `#6ea8fe` | Interactive states, focus rings, the star focus ring (≈ 7.6:1 on background — well over the 3:1 non-text minimum) |
+
+### Star tones (`components/galaxy/star-colors.ts`)
+
+Warm, stellar-spectrum tones with two cool counterpoints. Curated pins
+for common languages; every other language hashes deterministically onto
+the same eight-tone set. Color is always an enhancement — language is
+also text in the info card, listbox options, and accessible pages.
+
+| Tone | Hex | Pinned to |
+|---|---|---|
+| Warm white | `#f6eedd` | Shell |
+| Pale gold | `#f3dfae` | Python |
+| Gold | `#eec98a` | JavaScript |
+| Amber | `#e8ae7e` | Rust |
+| Coral | `#e39a83` | HTML |
+| Dust | `#d5bfa4` | — |
+| Blue-white | `#cfdaf0` | CSS, Go |
+| Soft blue | `#a9c3ef` | TypeScript |
+| Neutral (no language) | `#b9c0cf` | — |
+
+Background dust sprites use `#46557a` at 55% opacity — visibly dimmer
+than any repository star.
+
+### Activity brightness tiers (`star-colors.ts`)
+
+Recent activity (from `pushedAt`) maps to a static brightness multiplier:
+`≤ 30 days → 1.0` (plus the gentle pulse when motion is allowed),
+`≤ 180 days → 0.82`, `≤ 540 days → 0.62`, `older → 0.45`. Under reduced
+motion the static tier alone carries the signal.
+
+### Typography scale
+
+Geist Sans (UI/body) and Geist Mono (code), via `next/font`. Fixed
+scale as used across the shipped surfaces: page titles
+`text-4xl`/`text-5xl` (landing), section headings `text-2xl`, subsection
+`text-xl`, card titles `text-lg`, body `text-base`, UI controls/labels
+`text-sm`, metadata and counts `text-xs`. Weights: `font-semibold` for
+headings, `font-medium` for labels/links, regular body.
 
 ## Visual-quality acceptance criteria
 
