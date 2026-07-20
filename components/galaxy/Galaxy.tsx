@@ -760,7 +760,7 @@ export default function Galaxy({ repos, onContextLost }: GalaxyProps) {
             type="button"
             onClick={deselect}
             data-testid="return-to-galaxy"
-            className="border-border bg-surface/85 text-foreground hover:border-accent pointer-events-auto rounded-full border px-4 py-2 text-sm backdrop-blur"
+            className="border-border bg-surface/85 text-foreground hover:border-accent pointer-events-auto inline-flex min-h-11 items-center rounded-full border px-4 text-sm backdrop-blur"
           >
             ← Return to galaxy
           </button>
@@ -770,7 +770,7 @@ export default function Galaxy({ repos, onContextLost }: GalaxyProps) {
             type="button"
             onClick={(event) => openPanel(event.currentTarget)}
             data-testid="open-details"
-            className="border-border bg-surface/85 text-foreground hover:border-accent pointer-events-auto rounded-full border px-4 py-2 text-sm backdrop-blur"
+            className="border-border bg-surface/85 text-foreground hover:border-accent pointer-events-auto inline-flex min-h-11 items-center rounded-full border px-4 text-sm backdrop-blur"
           >
             Project details
           </button>

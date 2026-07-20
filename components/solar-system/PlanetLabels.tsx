@@ -24,8 +24,13 @@ export function PlanetLabels({
   labelRefs,
   onOpenPanel,
 }: PlanetLabelsProps) {
+  // Visual glyph stays compact (labels sit close together around a planet's
+  // anchor point; a 44px-tall pill visibly overlaps its neighbors) — the
+  // ~44px effective hit area comes from an invisible ::before overlay
+  // instead, the same "glyph smaller than hit area" pattern used for stars
+  // (docs/EXPERIENCE_SPEC.md).
   const pillClasses =
-    "border-border bg-surface/85 text-foreground hover:border-accent inline-block rounded-full border px-2.5 py-1 text-xs backdrop-blur";
+    "border-border bg-surface/85 text-foreground hover:border-accent relative inline-block rounded-full border px-2.5 py-1 text-xs backdrop-blur before:absolute before:-inset-2.5 before:content-['']";
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
       {planets.map((planet, index) => (

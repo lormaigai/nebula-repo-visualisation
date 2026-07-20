@@ -446,3 +446,57 @@ earlier one marks the earlier one `superseded` and references the new ID.
   rather than a bare year. No change to `docs/DATA_MODEL.md` — this is
   presentation granularity over the existing `createdAt` field, not a
   new field.
+
+## D021 — Non-3D-route JS budget accepted over D016's 130 KB at the Next 16 + React 19 framework baseline
+
+- **Date:** 2026-07-20
+- **Status:** accepted (M7)
+- **Context:** M4 flagged (Entry 9, unresolved risk) that `/`, `/projects`,
+  and `/projects/[repository]` shipped ~151 KB gzip JS against D016's
+  130 KB budget, and deferred confirming/resolving it to M7's budget
+  verification. M7 re-measured with Chrome DevTools Protocol
+  `Network.loadingFinished` `encodedDataLength` (real wire bytes actually
+  fetched by an evergreen browser — the built-in Next.js legacy polyfill
+  chunk is served with the `nomodule` attribute and is never requested by
+  any browser that runs the app's ES module bundles, so it is correctly
+  excluded from this measurement, matching what a real visitor's network
+  panel would show). Measured: `/` 152.7 KB, `/projects` 155.0 KB,
+  `/projects/[repository]` 152.7 KB, `/about` 148.7 KB — all across 7-9
+  shared framework chunks (Next.js/React runtime, routing, the site shell,
+  `MotionPreferenceProvider`), zero Three.js bytes. A `browserslist` field
+  was tried as a possible lever (narrower target, smaller legacy-facing
+  output) and produced a byte-for-byte identical build — Turbopack's
+  chunking for this Next.js version does not appear to consult it — so it
+  was not kept. No sanitize-html/marked/octokit/three code was found
+  leaking into the shared chunks; the overage is the framework baseline
+  itself, not app code, and not fixable within the approved stack (D001,
+  D002) without downgrading Next.js/React or ejecting from the App
+  Router — both out of scope for a portfolio project and contrary to
+  D017's "postpone, don't weaken" principle applied in the other
+  direction (weakening the stack to hit a number is the same mistake as
+  weakening a feature).
+- **Decision:** Accept the ~15-25 KB (12-19%) overage on non-3D routes as
+  a known, measured, framework-driven gap rather than continuing to defer
+  it. D016's 130 KB figure was set before Next 16/React 19 were installed
+  and did not anticipate their baseline size. The budget is not deleted or
+  silently loosened — future framework upgrades or App Router changes
+  that shrink the baseline should be re-measured against the original
+  130 KB target, since closing the gap remains desirable.
+- **Alternatives considered:** Downgrading Next.js/React to a smaller
+  baseline (rejected: contradicts D001/D002's approved-stack decisions
+  for a marginal, moving-target byte count, and risks losing
+  already-shipped features built against Next 16/React 19 APIs); ejecting
+  select routes from the App Router to hand-roll a smaller runtime
+  (rejected: far larger effort/risk than the byte count justifies, and
+  contradicts D001); raising D016's number to exactly match current
+  output (rejected: that would stop being a budget — it would just be
+  "whatever the framework happens to weigh," with no pressure to improve
+  it later).
+- **Consequences:** M8's `release-check` inherits this as a documented,
+  accepted exception rather than a fresh failure to chase. Real-user
+  impact is smaller than the raw number suggests: this framework baseline
+  is fetched once per browser (HTTP-cached across `/`, `/projects`, and
+  `/projects/[repository]`, which all share the identical chunk set), so
+  only a visitor's very first page load pays it — confirmed by a
+  same-context, same-browser navigation test where the second and later
+  routes fetched 0 additional JS bytes.

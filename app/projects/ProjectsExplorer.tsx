@@ -57,7 +57,7 @@ export function ProjectsExplorer({ repos }: { repos: NormalizedRepository[] }) {
               setFilters((prev) => ({ ...prev, search: event.target.value }))
             }
             placeholder="Name, description, language, topic…"
-            className="border-border bg-background rounded border px-3 py-2 text-sm"
+            className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
           />
         </div>
 
@@ -74,7 +74,7 @@ export function ProjectsExplorer({ repos }: { repos: NormalizedRepository[] }) {
                 language: event.target.value === "" ? null : event.target.value,
               }))
             }
-            className="border-border bg-background rounded border px-3 py-2 text-sm"
+            className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
           >
             <option value="">All languages</option>
             {languages.map((language) => (
@@ -98,7 +98,7 @@ export function ProjectsExplorer({ repos }: { repos: NormalizedRepository[] }) {
                 category: event.target.value === "" ? null : event.target.value,
               }))
             }
-            className="border-border bg-background rounded border px-3 py-2 text-sm"
+            className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
           >
             <option value="">All categories</option>
             {categories.map((category) => (
@@ -126,7 +126,7 @@ export function ProjectsExplorer({ repos }: { repos: NormalizedRepository[] }) {
                         .value as NormalizedRepository["projectStatus"]),
               }))
             }
-            className="border-border bg-background rounded border px-3 py-2 text-sm"
+            className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
           >
             <option value="">All statuses</option>
             {STATUS_OPTIONS.map((status) => (
@@ -137,7 +137,10 @@ export function ProjectsExplorer({ repos }: { repos: NormalizedRepository[] }) {
           </select>
         </div>
 
-        <div className="flex items-center gap-2">
+        <label
+          htmlFor={liveDemoId}
+          className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"
+        >
           <input
             id={liveDemoId}
             type="checkbox"
@@ -150,12 +153,13 @@ export function ProjectsExplorer({ repos }: { repos: NormalizedRepository[] }) {
             }
             className="h-6 w-6"
           />
-          <label htmlFor={liveDemoId} className="text-sm font-medium">
-            Has live demo
-          </label>
-        </div>
+          Has live demo
+        </label>
 
-        <div className="flex items-center gap-2">
+        <label
+          htmlFor={featuredId}
+          className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"
+        >
           <input
             id={featuredId}
             type="checkbox"
@@ -168,15 +172,13 @@ export function ProjectsExplorer({ repos }: { repos: NormalizedRepository[] }) {
             }
             className="h-6 w-6"
           />
-          <label htmlFor={featuredId} className="text-sm font-medium">
-            Featured
-          </label>
-        </div>
+          Featured
+        </label>
 
         <button
           type="button"
           onClick={() => setFilters(EMPTY_FILTERS)}
-          className="border-border hover:border-accent rounded border px-3 py-2 text-sm"
+          className="border-border hover:border-accent inline-flex min-h-11 items-center rounded border px-3 py-2 text-sm"
         >
           Clear filters
         </button>

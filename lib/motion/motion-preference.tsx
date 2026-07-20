@@ -131,7 +131,7 @@ export function MotionToggle() {
       role="switch"
       aria-checked={manualReducedMotion}
       onClick={() => setManualReducedMotion(!manualReducedMotion)}
-      className="border-border text-muted hover:text-foreground hover:border-accent flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs"
+      className="border-border text-muted hover:text-foreground hover:border-accent flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-xs"
     >
       <span>Reduce motion</span>
       <span

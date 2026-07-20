@@ -93,7 +93,7 @@ export function DetailPanel({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close project details"
-            className="border-border text-muted hover:text-foreground hover:border-accent rounded border px-2 py-1 text-xs"
+            className="border-border text-muted hover:text-foreground hover:border-accent inline-flex min-h-11 min-w-11 items-center justify-center rounded border px-2 text-xs"
           >
             Close
           </button>
@@ -114,14 +114,14 @@ export function DetailPanel({
             <a
               key={link.label}
               href={link.href}
-              className="border-border hover:border-accent rounded-full border px-3 py-1.5 text-xs"
+              className="border-border hover:border-accent inline-flex min-h-11 items-center rounded-full border px-3.5 text-xs"
             >
               {link.label}
             </a>
           ))}
           <Link
             href={`/projects/${repo.name}`}
-            className="bg-accent text-background rounded-full px-3 py-1.5 text-xs font-medium hover:opacity-90"
+            className="bg-accent text-background inline-flex min-h-11 items-center rounded-full px-3.5 text-xs font-medium hover:opacity-90"
           >
             Open full page
           </Link>

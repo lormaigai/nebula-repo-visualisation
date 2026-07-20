@@ -79,12 +79,12 @@ export function GalaxyControls({
               onFiltersChange({ ...filters, search: event.target.value })
             }
             placeholder="Name, description, language, topic…"
-            className="border-border bg-background rounded border px-3 py-2 text-sm"
+            className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
           />
         </div>
 
         <details className="group">
-          <summary className="text-muted hover:text-foreground cursor-pointer rounded text-sm font-medium">
+          <summary className="text-muted hover:text-foreground flex min-h-11 cursor-pointer items-center rounded text-sm font-medium">
             Filters
             {hasActiveFilters ? (
               <span className="text-accent"> (active)</span>
@@ -105,7 +105,7 @@ export function GalaxyControls({
                       event.target.value === "" ? null : event.target.value,
                   })
                 }
-                className="border-border bg-background rounded border px-3 py-2 text-sm"
+                className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
               >
                 <option value="">All languages</option>
                 {languages.map((language) => (
@@ -130,7 +130,7 @@ export function GalaxyControls({
                       event.target.value === "" ? null : event.target.value,
                   })
                 }
-                className="border-border bg-background rounded border px-3 py-2 text-sm"
+                className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
               >
                 <option value="">All constellations</option>
                 {categories.map((category) => (
@@ -158,7 +158,7 @@ export function GalaxyControls({
                             .value as NormalizedRepository["projectStatus"]),
                   })
                 }
-                className="border-border bg-background rounded border px-3 py-2 text-sm"
+                className="border-border bg-background min-h-11 rounded border px-3 py-2 text-sm"
               >
                 <option value="">All statuses</option>
                 {STATUS_OPTIONS.map((status) => (
@@ -169,7 +169,10 @@ export function GalaxyControls({
               </select>
             </div>
 
-            <div className="flex items-center gap-2">
+            <label
+              htmlFor={liveDemoId}
+              className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"
+            >
               <input
                 id={liveDemoId}
                 type="checkbox"
@@ -182,12 +185,13 @@ export function GalaxyControls({
                 }
                 className="h-6 w-6"
               />
-              <label htmlFor={liveDemoId} className="text-sm font-medium">
-                Has live demo
-              </label>
-            </div>
+              Has live demo
+            </label>
 
-            <div className="flex items-center gap-2">
+            <label
+              htmlFor={featuredId}
+              className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"
+            >
               <input
                 id={featuredId}
                 type="checkbox"
@@ -200,17 +204,15 @@ export function GalaxyControls({
                 }
                 className="h-6 w-6"
               />
-              <label htmlFor={featuredId} className="text-sm font-medium">
-                Featured
-              </label>
-            </div>
+              Featured
+            </label>
 
             {/* Always rendered: unmounting on click would drop keyboard
                 focus (the M3 accessibility finding — AUDIT_LOG.md Entry 8). */}
             <button
               type="button"
               onClick={() => onFiltersChange(EMPTY_FILTERS)}
-              className="border-border hover:border-accent self-start rounded border px-3 py-2 text-sm"
+              className="border-border hover:border-accent inline-flex min-h-11 items-center self-start rounded border px-3 py-2 text-sm"
             >
               Clear filters
             </button>
@@ -224,7 +226,7 @@ export function GalaxyControls({
 
       <Link
         href="/projects"
-        className="border-border bg-surface/85 text-muted hover:text-foreground hover:border-accent pointer-events-auto rounded-lg border px-3 py-2 text-sm backdrop-blur"
+        className="border-border bg-surface/85 text-muted hover:text-foreground hover:border-accent pointer-events-auto inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm backdrop-blur"
       >
         Prefer a list? Browse projects
       </Link>

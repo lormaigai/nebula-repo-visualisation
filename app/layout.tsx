@@ -57,7 +57,10 @@ export default function RootLayout({
               aria-label="Primary"
               className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4"
             >
-              <Link href="/" className="font-semibold tracking-tight">
+              <Link
+                href="/"
+                className="inline-flex min-h-11 items-center font-semibold tracking-tight"
+              >
                 Nebula
               </Link>
               {/* The reduced-motion toggle lives in the shell (before the
@@ -65,13 +68,22 @@ export default function RootLayout({
                   still reach it — docs/EXPERIENCE_SPEC.md. */}
               <MotionToggle />
               <div className="text-muted flex items-center gap-6 text-sm">
-                <Link href="/universe" className="hover:text-foreground">
+                <Link
+                  href="/universe"
+                  className="hover:text-foreground inline-flex min-h-11 items-center"
+                >
                   Universe
                 </Link>
-                <Link href="/projects" className="hover:text-foreground">
+                <Link
+                  href="/projects"
+                  className="hover:text-foreground inline-flex min-h-11 items-center"
+                >
                   Projects
                 </Link>
-                <Link href="/about" className="hover:text-foreground">
+                <Link
+                  href="/about"
+                  className="hover:text-foreground inline-flex min-h-11 items-center"
+                >
                   About
                 </Link>
               </div>
