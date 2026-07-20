@@ -2,6 +2,8 @@
 
 import { useThree } from "@react-three/fiber";
 import { useEffect } from "react";
+import * as THREE from "three";
+import type CameraControlsImpl from "camera-controls";
 
 /**
  * Canvas-side lifecycle concerns (docs/ARCHITECTURE.md):
@@ -22,6 +24,9 @@ declare global {
       drawCalls: () => number;
       frame: () => number;
       cameraPosition: () => number[];
+      /** Orbit target — lets tests verify fly-in/fast-forward behavior
+       * (M5) without test-only rendering paths. */
+      cameraTarget: () => number[];
     };
   }
 }
@@ -29,11 +34,13 @@ declare global {
 interface CanvasLifecycleProps {
   onContextLost: () => void;
   frameloop: "always" | "demand" | "never";
+  controlsRef: React.RefObject<CameraControlsImpl | null>;
 }
 
 export function CanvasLifecycle({
   onContextLost,
   frameloop,
+  controlsRef,
 }: CanvasLifecycleProps) {
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
@@ -74,15 +81,22 @@ export function CanvasLifecycle({
   }, [gl, invalidate, onContextLost]);
 
   useEffect(() => {
+    const targetScratch = new THREE.Vector3();
     window.__nebula = {
       drawCalls: () => gl.info.render.calls,
       frame: () => gl.info.render.frame,
       cameraPosition: () => camera.position.toArray(),
+      cameraTarget: () => {
+        const controls = controlsRef.current;
+        if (!controls) return [];
+        controls.getTarget(targetScratch);
+        return targetScratch.toArray();
+      },
     };
     return () => {
       delete window.__nebula;
     };
-  }, [gl, camera]);
+  }, [gl, camera, controlsRef]);
 
   // Render one frame whenever the loop mode changes (e.g. resuming from
   // the paused "never" state) so the scene is never left stale.

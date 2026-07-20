@@ -294,37 +294,71 @@ these updates.
   machine) and a project solar system of planets (source, demo, README,
   screenshots, architecture, docs, releases) plus PR comets, with
   shareable URL state and clear return controls.
-- **Status:** not started
+- **Status:** completed — see `AUDIT_LOG.md` Entry 11. (The
+  implementation was built in a prior session that ended without logging
+  or verification; Entry 11 records the close-out: the missing checks
+  run against it, both required reviews, and the fixes they produced.)
 - **Acceptance criteria:**
   - Selecting a star sets `?repo=<name>` on `/universe` so the project is
     directly linkable; loading that URL opens with the star selected; the
-    solar system links to the canonical `/projects/[repository]` page.
+    solar system links to the canonical `/projects/[repository]` page. ✅
+    URL state via pushState (replaceState when retargeting star-to-star,
+    so one Back/Escape always returns to the galaxy); deep-link, canonical-
+    link, and retarget-return Playwright tests in `e2e/solar-system.spec.ts`.
   - Only planets for content that actually exists are rendered; the
     selection-phase data (`languages`, `readme`, `releases`,
     `openPullRequests`) is fetched only at selection time with its own
-    loading state.
+    loading state. ✅ `components/solar-system/model.ts` (pure view model,
+    unit tested field-by-field, `detail: null` while loading renders only
+    list-phase-provable planets); fetch via
+    `app/api/repository-detail/[repository]/route.ts` +
+    `use-repository-detail.ts` with distinct loading/error/rate-limit
+    states rendered honestly in the panel.
   - PR comets render from `openPullRequests` (never from
     `openIssueCount`), capped at 5, with the full PR list in the DOM
-    panel.
+    panel. ✅ `prCometsFor()` unit tests include the openIssueCount
+    negative case and the cap; `DetailPanel.tsx` lists all PRs and says
+    so when more than 5 exist.
   - Surrounding stars dim via instance attributes but never disappear or
-    unmount; the selected star stays anchored.
+    unmount; the selected star stays anchored. ✅ `Stars.tsx`
+    per-instance color attribute (`SELECTION_DIM`), no unmounting; the
+    selected star stays fully visible even if filters would exclude it.
   - Escape, browser Back (popstate), and the explicit close control all
     return to the galaxy's prior state (camera pose, filters, search)
     through the same code path, and focus returns to the triggering
     element; the detail panel is a focus-trapped DOM dialog; Escape
-    closes the innermost layer first.
+    closes the innermost layer first. ✅ one URL-driven flight driver in
+    `Galaxy.tsx`; the panel is a native `<dialog>` via `showModal()`;
+    Playwright covers Escape-layering, Back, close control, focus
+    return, and filter/search survival. (Escape is two-step when the
+    panel is open — innermost first per spec — while Back deselects in
+    one step; confirmed intentional, encoded in tests.)
   - Camera transitions are interruptible (fast-forward semantics per
     D015) and reduced motion replaces them with a ~200 ms crossfade cut.
+    ✅ fast-forward on drag/wheel/keyboard with an explicit flight-
+    generation guard; reduced motion uses a JS-driven ~200 ms crossfade
+    (fast-forward is a no-op there — no spatial travel exists to skip);
+    the cut test asserts endpoint-only camera samples on the page's rAF
+    timeline (load-robust cut-vs-tween discrimination).
 - **Dependencies:** M4
 - **Relevant files:** `components/solar-system/*`,
-  `app/projects/[repository]/*`
-- **Tests required:** Playwright interaction tests for selection/return
-  (mouse and keyboard, including Back-button focus return and reduced-
-  motion mode), `threejs-reviewer` review, `accessibility-reviewer`
-  review of the dialog/URL-state interaction.
-- **Unresolved decisions:** none — camera library, state machine, and
-  interruption semantics resolved by D015 (exact easing curve values are
-  an implementation detail within it).
+  `app/api/repository-detail/[repository]/route.ts`,
+  `components/galaxy/{Galaxy,CameraRig,CanvasLifecycle,Stars,StarListbox}.tsx`,
+  `e2e/solar-system.spec.ts`
+- **Tests required:** all done — 13 solar-system unit tests (143 total),
+  16 Playwright M5 tests × desktop+mobile within a 104-test suite (axe on
+  the open panel: zero violations; draw calls with a solar system open:
+  within D016), `threejs-reviewer` review (1 high — retarget history
+  desync — fixed with a regression test; 2 medium fixed; 2 low fixed),
+  `accessibility-reviewer` review (1 high — off-frustum labels keyboard-
+  focusable while invisible — fixed; 1 medium-high — `aria-selected`
+  conflated cursor with open state — fixed; touch-target sizing deferred
+  to M7's existing pass; comet non-interactivity recorded as D019).
+  See `AUDIT_LOG.md` Entry 11 for commands and real output.
+- **Unresolved decisions:** none — D019 (this milestone) records the
+  DOM-pill interaction model for planets and decorative comets.
+  Deferred, not unresolved: pill/panel touch-target sizing to M7 (same
+  bucket as M4's filter checkboxes).
 
 ---
 
@@ -333,43 +367,92 @@ these updates.
 - **Objective:** Layer in constellations, nebula clouds, dark stars, black
   holes, wormholes, galaxy comets, and the timeline scrubber, all driven
   by real repository data and explicit relationship data.
-- **Status:** not started
+- **Status:** completed — see `AUDIT_LOG.md` Entry 12.
 - **Acceptance criteria:**
   - Constellations and wormholes are driven by explicit data
     (`category`, `relationships`, `influencedProjects`), never inferred at
     random; wormholes exist only for explicitly authored relationships.
+    ✅ `components/galaxy/effects-model.ts` (`constellationsFor`,
+    `wormholesFor`) — pure functions of override data only; unit tested
+    including "never inferred from shared language/topics/category" and
+    input-order independence. Live-verified: constellation lines/labels
+    render correctly for the site's real language categories
+    (screenshot evidence, Entry 12).
   - Dark stars render for derived-or-overridden `dormant` status; black
     holes render **only** for `archived` repos with a non-empty
     `influencedProjects` override — an archived repo without one is
     verifiably never rendered as a black hole (the negative case is
-    tested).
+    tested). ✅ `starTreatment()` in `effects-model.ts`, unit tested
+    including the required archived-without-influence negative case;
+    `BlackHoles.tsx` renders the accretion ring only for `isBlackHole`
+    stars. Not visually reachable against live data today — every
+    current repository is `active` and `data/overrides.ts` is still
+    empty (pre-existing, documented in M2) — so this is verified by unit
+    test and static code review, not a live screenshot.
   - Galaxy comets render for `experimental` or ≤ 90-day-old repositories
-    (per `docs/DATA_MODEL.md`); PR comets remain solar-system-only.
+    (per `docs/DATA_MODEL.md`); PR comets remain solar-system-only. ✅
+    `galaxyCometsFor()`, unit tested including "never driven by
+    open PR/issue counts"; `Comets.tsx` is a wholly separate component
+    from the M5 solar-system `PrComet` rendering. Live-verified: comet
+    trails render on stars in the screenshot evidence (all 17 live
+    repositories are ≤ 90 days old).
   - Nebula clouds (≤ 8 billboard sprites) never obscure navigation,
-    labels, or focus indicators.
+    labels, or focus indicators. ✅ `MAX_CLOUDS = 8` in `effects-model.ts`
+    (unit tested); `Clouds.tsx` renders `renderOrder={-1}` +
+    `depthWrite: false` inside the canvas, while every label/control is a
+    DOM sibling painted above the canvas by ordinary CSS stacking —
+    confirmed structurally correct by the M6 accessibility review and
+    visually in the screenshot evidence (labels legible over cloud tint).
   - The timeline scrubber is a labeled range input, operable by keyboard
     and covered by a Playwright test, and filters the galaxy by actual
     `createdAt` data; the `/projects` date-grouped view remains its
-    non-WebGL equivalent.
+    non-WebGL equivalent. ✅ `Timeline.tsx`; month granularity (D020) so a
+    single-year portfolio (the live case) still scrubs meaningfully;
+    `e2e/galaxy.spec.ts` "timeline scrubber (M6)" test passes on desktop
+    + mobile against live data (Home/ArrowRight/End, filtered count
+    assertions).
   - Under reduced motion: comet trails and wormhole animation are
     disabled and the activity pulse degrades to a static brightness tier
-    — information is preserved without motion.
+    — information is preserved without motion. ✅ `Comets.tsx`/
+    `Wormholes.tsx` gate their flow/breathing `useFrame` work behind
+    `!reducedMotion`, falling back to a static shorter trail / static
+    line respectively; activity brightness tiers unchanged from M4.
   - Draw-call and frame-rate budgets (D016) still hold with all effects
-    enabled.
+    enabled. ✅ measured live: 9 draw calls at rest with every M6 layer
+    mounted (constellations, clouds, comets; wormholes/black holes
+    render zero instances against current data but are lifecycle-correct
+    per the threejs review), well inside the ≤ 100 budget; zero console
+    errors on load.
 - **Dependencies:** M5
 - **Relevant files:**
-  `components/galaxy/constellations.tsx`,
-  `components/galaxy/clouds.tsx`,
-  `components/galaxy/wormholes.tsx`,
-  `components/galaxy/comets.tsx`,
-  `components/galaxy/timeline.tsx`
-- **Tests required:** unit tests for dark-star/black-hole/comet
-  eligibility (including the archived-without-influence negative case),
-  Playwright timeline keyboard test, `visual-qa` skill run,
-  `threejs-reviewer` review, validation of relationship/override data
-  against `docs/DATA_MODEL.md`.
-- **Unresolved decisions:** none — the override authoring format is
-  `data/overrides.ts` per `docs/DATA_MODEL.md`.
+  `components/galaxy/effects-model.ts`,
+  `components/galaxy/Constellations.tsx`,
+  `components/galaxy/Wormholes.tsx`,
+  `components/galaxy/Comets.tsx`,
+  `components/galaxy/Clouds.tsx`,
+  `components/galaxy/BlackHoles.tsx`,
+  `components/galaxy/Timeline.tsx`,
+  `components/galaxy/{Galaxy,Stars,StarListbox,star-colors}.tsx`,
+  `e2e/galaxy.spec.ts`
+- **Tests required:** all done — 22 `effects-model` unit tests (165
+  total) including the archived-without-influence negative case and
+  determinism/input-order-independence for every layer; Playwright
+  timeline keyboard test (desktop + mobile, live data, 106-test suite);
+  `visual-qa`-equivalent live pass (screenshots + draw-call/console
+  check against the real running app, Entry 12); `threejs-reviewer`
+  review (1 medium fixed — per-frame allocation in the constellation
+  label loop; 1 low fixed — clarifying comment; everything else clean);
+  `accessibility-reviewer` review (1 high fixed — comet/black-hole
+  status was screen-reader-only, no visible-card text for sighted
+  non-screen-reader users; 1 medium fixed — no per-star text equivalent
+  of constellation membership; 1 low deferred — wormhole
+  relationship-vs-influence sub-type is color-only in canvas, full text
+  distinction already exists on `/projects/[repository]`).
+- **Unresolved decisions:** none — D020 (this milestone) records the
+  timeline's month-granularity choice. The override authoring format is
+  `data/overrides.ts` per `docs/DATA_MODEL.md`. Deferred, not
+  unresolved: wormhole relationship-vs-influence color-only distinction
+  in the canvas (low severity; text backup exists on detail pages).
 
 ---
 

@@ -54,9 +54,12 @@ finalized in `docs/ARCHITECTURE.md` (D011).
   fully keyboard-operable) that filters the universe to how it looked at
   an earlier date, driven by real `createdAt` data. The non-WebGL
   equivalent is the year-grouped/date-sorted view on `/projects`.
-- **Touch targets:** interactive canvas objects (stars, planets, PR
-  comets) have a minimum effective hit area of ~44 px via raycast
-  padding — the visual glyph may be smaller than its hit area.
+- **Touch targets:** interactive canvas objects — stars — have a minimum
+  effective hit area of ~44 px via raycast/screen-space padding; the
+  visual glyph may be smaller than its hit area. Planets and PR comets
+  are not canvas targets: planet interaction happens through their
+  projected DOM label pills, and comets are decorative, with the full
+  open-PR list (and links) in the DOM detail panel (D019).
 
 ## Star selection
 

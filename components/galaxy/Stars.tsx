@@ -20,6 +20,9 @@ const HIGHLIGHT_SCALE = 1.3;
 const HIGHLIGHT_BRIGHTNESS = 1.35;
 /** Filtered-out stars dim toward the background but never unmount. */
 const FILTERED_BRIGHTNESS = 0.07;
+/** While a star is selected, its neighbours dim via instance attributes —
+ * they never disappear or unmount (docs/EXPERIENCE_SPEC.md). */
+const SELECTION_DIM = 0.16;
 /** Minimum screen-space hit radius — ~44px effective touch/click target
  * (docs/EXPERIENCE_SPEC.md), independent of the rendered glyph size. */
 const HIT_RADIUS_PX = 22;
@@ -32,11 +35,15 @@ interface StarsProps {
   visibleIds: Set<number>;
   hoveredId: number | null;
   activeId: number | null;
+  /** Currently selected star (M5) — everything else dims. */
+  selectedId: number | null;
   /** Star the info card anchors to (hover, or keyboard focus). */
   anchorId: number | null;
   showFocusRing: boolean;
   reducedMotion: boolean;
   onHover: (id: number | null) => void;
+  /** Click/tap selection (docs/EXPERIENCE_SPEC.md "Star selection"). */
+  onSelect: (id: number) => void;
   focusRingRef: React.RefObject<HTMLDivElement | null>;
   cardRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -93,10 +100,12 @@ export function Stars({
   visibleIds,
   hoveredId,
   activeId,
+  selectedId,
   anchorId,
   showFocusRing,
   reducedMotion,
   onHover,
+  onSelect,
   focusRingRef,
   cardRef,
 }: StarsProps) {
@@ -198,9 +207,14 @@ export function Stars({
 
     stars.forEach((star, index) => {
       const [x, y, z] = star.layout.position;
+      const isSelected = star.repo.id === selectedId;
       const highlighted =
-        star.repo.id === hoveredId || star.repo.id === activeId;
-      const visible = visibleIds.has(star.repo.id);
+        star.repo.id === hoveredId || star.repo.id === activeId || isSelected;
+      // The selected star is always fully visible, even if a filter change
+      // would exclude it; everything else dims while a selection is active.
+      const visible = visibleIds.has(star.repo.id) || isSelected;
+      const selectionDim =
+        selectedId !== null && !isSelected ? SELECTION_DIM : 1;
       const scale = star.layout.size * (highlighted ? HIGHLIGHT_SCALE : 1);
       matrix.makeScale(scale, scale, scale);
       matrix.setPosition(x, y, z);
@@ -210,6 +224,7 @@ export function Stars({
       color.multiplyScalar(
         star.brightness *
           (visible ? 1 : FILTERED_BRIGHTNESS) *
+          selectionDim *
           (highlighted ? HIGHLIGHT_BRIGHTNESS : 1),
       );
       mesh.setColorAt(index, color);
@@ -217,7 +232,7 @@ export function Stars({
 
       positionAttr.setXYZ(index, x, y, z);
       colorAttr.setXYZ(index, color.r * 0.8, color.g * 0.8, color.b * 0.8);
-      sizeAttr.setX(index, star.layout.size * GLOW_WORLD_SCALE);
+      sizeAttr.setX(index, star.layout.size * GLOW_WORLD_SCALE * star.glowScale);
     });
 
     // Hide unused over-allocated instances.
@@ -242,6 +257,7 @@ export function Stars({
     visibleIds,
     hoveredId,
     activeId,
+    selectedId,
     capacity,
     glowGeometry,
     invalidate,
@@ -253,13 +269,14 @@ export function Stars({
   // Screen-space picking with a guaranteed minimum hit radius — cheaper and
   // more predictable than raycast padding at portfolio scale, and it gives
   // exact ~44px effective touch targets.
-  const pickingState = useRef({ stars, visibleIds, hoveredId });
+  const pickingState = useRef({ stars, visibleIds, hoveredId, onSelect });
   useEffect(() => {
-    pickingState.current = { stars, visibleIds, hoveredId };
-  }, [stars, visibleIds, hoveredId]);
+    pickingState.current = { stars, visibleIds, hoveredId, onSelect };
+  }, [stars, visibleIds, hoveredId, onSelect]);
   useEffect(() => {
     const element = gl.domElement;
     const worldPosition = new THREE.Vector3();
+    const viewPosition = new THREE.Vector3();
 
     const pick = (offsetX: number, offsetY: number): number | null => {
       const current = pickingState.current;
@@ -276,8 +293,8 @@ export function Stars({
       for (const star of current.stars) {
         if (!current.visibleIds.has(star.repo.id)) continue;
         worldPosition.set(...star.layout.position);
-        const viewZ = worldPosition
-          .clone()
+        const viewZ = viewPosition
+          .copy(worldPosition)
           .applyMatrix4(camera.matrixWorldInverse).z;
         if (viewZ >= 0) continue; // behind the camera
         worldPosition.project(camera);
@@ -297,24 +314,37 @@ export function Stars({
       return bestId;
     };
 
+    let downX = 0;
+    let downY = 0;
     const onPointerMove = (event: PointerEvent) => {
       const picked = pick(event.offsetX, event.offsetY);
       if (picked !== pickingState.current.hoveredId) onHover(picked);
     };
     const onPointerDown = (event: PointerEvent) => {
+      downX = event.offsetX;
+      downY = event.offsetY;
       // Tap-to-inspect on touch: surface the same info card as hover.
       if (event.pointerType === "touch") {
         onHover(pick(event.offsetX, event.offsetY));
       }
     };
+    const onClick = (event: MouseEvent) => {
+      // A camera drag also ends in a click on the same element — only a
+      // near-stationary press counts as selecting a star.
+      if (Math.hypot(event.offsetX - downX, event.offsetY - downY) > 6) return;
+      const picked = pick(event.offsetX, event.offsetY);
+      if (picked !== null) pickingState.current.onSelect(picked);
+    };
     const onPointerLeave = () => onHover(null);
 
     element.addEventListener("pointermove", onPointerMove);
     element.addEventListener("pointerdown", onPointerDown);
+    element.addEventListener("click", onClick);
     element.addEventListener("pointerleave", onPointerLeave);
     return () => {
       element.removeEventListener("pointermove", onPointerMove);
       element.removeEventListener("pointerdown", onPointerDown);
+      element.removeEventListener("click", onClick);
       element.removeEventListener("pointerleave", onPointerLeave);
     };
   }, [gl, camera, onHover]);
@@ -324,6 +354,7 @@ export function Stars({
   // positions. All direct DOM/attribute writes — no React state per frame.
   const projection = useRef({
     vector: new THREE.Vector3(),
+    view: new THREE.Vector3(),
     color: new THREE.Color(),
   });
   useFrame((state) => {
@@ -358,7 +389,7 @@ export function Stars({
       }
     }
 
-    const { vector } = projection.current;
+    const { vector, view } = projection.current;
     const syncOverlay = (
       element: HTMLDivElement | null,
       starId: number | null,
@@ -379,7 +410,7 @@ export function Stars({
         return;
       }
       vector.set(...star.layout.position);
-      const viewZ = vector.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      const viewZ = view.copy(vector).applyMatrix4(camera.matrixWorldInverse).z;
       vector.project(camera);
       if (viewZ >= 0 || vector.z > 1) {
         element.style.display = "none";

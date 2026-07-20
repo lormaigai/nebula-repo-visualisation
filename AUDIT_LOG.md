@@ -1300,3 +1300,277 @@ recorded as "run" or "passed" without actual output behind it.
   permission before any commit; awaiting explicit instruction before
   starting M5 (fly-in and solar system), per `CLAUDE.md` and the
   `ship-milestone` skill's one-milestone-per-invocation rule.
+
+---
+
+## Entry 10 — 2026-07-19T00:58:12Z
+
+- **Objective:** Create a local checkpoint commit of all completed work
+  through M4, with explicit in-the-moment user permission ("Create a
+  local checkpoint commit for all completed work through M4 ... Do not
+  push. Do not deploy. Do not begin M5.").
+- **Context inspected:** `git status` (13 modified, 13 untracked
+  paths); `.gitignore` (confirmed it already excludes node_modules,
+  .next, test-results, playwright-report, .env*, caches, *.tsbuildinfo,
+  .claude/settings.local.json); searched the tree for env files, stray
+  PNGs/logs, and secret patterns (GitHub/AWS token shapes, PEM headers) —
+  only hit was M2's audit-skill documentation of token *prefixes* in
+  this file, not a credential. Confirmed `PROGRESS.md` marks M4
+  "completed — see AUDIT_LOG.md Entry 9" and Entry 9 carries the final
+  evidence.
+- **Actions performed:** Staged everything except
+  `e2e/__qa.spec.ts` (the stale M3 QA screenshot helper — excluded as
+  a temporary test script per the user's instruction; still untracked in
+  the working tree, flagged in Entry 9 for cleanup consideration).
+  Committed as `6b5593b` on `main`:
+  "feat: build accessible portfolio and deterministic 3D galaxy"
+  (49 files changed, 6498 insertions, 93 deletions — the complete M3 and
+  M4 work plus doc updates). All verification evidence for this tree is
+  in Entries 8–9 (130 unit tests, 78 Playwright tests, budgets,
+  reviewer findings and fixes).
+- **Decisions made:** none new — commit scope only.
+- **Unresolved risks:** unchanged from Entry 9.
+- **Git status:** clean except the deliberately excluded
+  `e2e/__qa.spec.ts` (untracked) and this AUDIT_LOG entry itself,
+  which — per the Entry 7 precedent — documents the checkpoint and rides
+  in the next commit. Not pushed anywhere.
+- **Next action:** Awaiting explicit instruction before starting M5; no
+  push, no deploy, per the user's message and `CLAUDE.md`.
+
+---
+
+## Entry 11 — 2026-07-19T22:41:00Z
+
+- **Objective:** Close out M5 (repository fly-in and project solar
+  system). The full implementation was found in the working tree at
+  session start — built by a prior session that ended without an audit
+  entry, a PROGRESS.md update, or recorded verification (PROGRESS.md
+  still said "not started"; the last entry here was Entry 10's M4
+  checkpoint). Per the user's instruction: close M5 using the existing
+  implementation, run only the missing required checks, fix only
+  verified blockers, then mark it completed. (The session was invoked
+  as `/ship-milestone M6`; the user paused M6 for this close-out first.)
+- **Context inspected:** `git status`/`git diff` against `6b5593b`
+  (new: `components/solar-system/*`, `app/api/repository-detail/*`,
+  `e2e/solar-system.spec.ts`; modified: five `components/galaxy/*`
+  files, both galaxy e2e specs, `docs/VISUAL_LANGUAGE.md`); every new
+  and modified file read in full; PROGRESS.md M5 criteria; D013/D015/
+  D016; `docs/EXPERIENCE_SPEC.md`. Code comments referenced an "M5
+  threejs review" and "M5 accessibility review" from the lost session —
+  treated as unverified claims, not evidence.
+- **Actions performed:**
+  1. Ran the never-logged checks against the existing tree: lint ✓,
+     `tsc --noEmit` ✓, `node --test` 143/143 ✓, `next build` ✓,
+     Playwright 99/100 — one failure:
+     `[mobile] reduced motion … cuts, not camera tweens`.
+  2. Diagnosed the failure: load-dependent flake, two root causes.
+     (a) Real app race: `panelOpenRef` synced in a passive `useEffect`
+     runs after paint, so a fast second Escape could be swallowed —
+     fixed by switching to `useLayoutEffect` (`Galaxy.tsx`).
+     (b) Test defect: fixed 450 ms wall-clock waits raced the rAF-driven
+     crossfade under CPU contention (reproduced: failed under 6-way
+     parallel load at both the fly-in and return assertions, passed in
+     isolation 4/4). Rewrote the test to sample camera positions on the
+     page's own rAF timeline and assert every sample sits at an endpoint
+     pose (cut-vs-tween discrimination that is load-invariant, since a
+     tween would advance on that same timeline). Stress-verified 12/12
+     and 8/8 under parallel load; then 5 consecutive full-suite runs at
+     100/100. One early full-suite failure of the rewritten test
+     (desktop) occurred before those 5 clean runs; its assertion detail
+     was lost with the test-results dir and it never reproduced across
+     ~30 subsequent runs (stress + full suites) — noted honestly as
+     unexplained, believed to be the same pre-rewrite contention class.
+  3. Ran both required reviews fresh (`threejs-reviewer`,
+     `accessibility-reviewer`), instructing each to verify rather than
+     trust the lost session's "already fixed" comment claims. Both
+     confirmed those claims hold (material reuse per content type;
+     saved-pose retention on reselect-during-return; orbit freeze while
+     labels hold focus; Escape not stolen from form controls).
+  4. Fixed all verified findings:
+     - threejs HIGH: retargeting star A→B stacked history entries, so
+       one Escape/Back returned to A's solar system instead of the
+       galaxy. Fix: retarget uses `replaceState` (≤ 1 history entry per
+       selection session); regression e2e test added (select A → B →
+       one deselect → galaxy pose restored).
+     - threejs MEDIUM: `fastForwardFlight` now increments the flight
+       generation explicitly instead of relying on camera-controls
+       firing a synchronous 'rest' event (undocumented library detail).
+     - threejs MEDIUM: D016 draw calls were never measured with a solar
+       system open — added an e2e budget test (≤ 100; passes).
+     - threejs LOW: fast-forward during the reduced-motion crossfade
+       could reveal the destination before full cover — fast-forward is
+       now a no-op under reduced motion (no spatial travel to skip).
+     - threejs LOW: corrected `detailCache`'s "per-page-load" comment
+       (it is module-lifetime; survives route unmount/remount).
+     - a11y HIGH: planet labels projecting outside the x/y frustum
+       stayed `display:block` — clipped invisible but keyboard-focusable
+       (reachable at `minDistance` 8 vs outer orbit ≈ 5.9). Fix: the
+       projection sync now hides labels off-frustum on any axis.
+     - a11y MEDIUM-HIGH: listbox `aria-selected` tracked the arrow-key
+       cursor, not the actually-open solar system. Fix: `aria-selected`
+       now reflects the real selection (`?repo=`), with a "Currently
+       open." cue in the option text; the cursor remains conveyed by
+       `aria-activedescendant`.
+     - a11y MEDIUM/LOW-MEDIUM: pill/panel touch-target sizing deferred
+       to M7's existing DOM touch-target pass (same bucket as M4's
+       filter checkboxes); planets-via-DOM-pills and decorative comets
+       recorded as D019 with `EXPERIENCE_SPEC.md`'s touch-target wording
+       updated to match. threejs informational: Escape two-step vs Back
+       one-step confirmed intentional (spec's "innermost layer first" is
+       Escape-specific); encoded in tests.
+  5. Final verification on the fixed tree: lint ✓, type-check ✓, unit
+     143/143 ✓, `next build` ✓, Playwright 104/104 (both new tests
+     running un-skipped on desktop + mobile; axe on the open panel:
+     zero violations).
+- **Files touched this session:** `components/galaxy/Galaxy.tsx`,
+  `components/galaxy/StarListbox.tsx`,
+  `components/solar-system/SolarSystem.tsx`,
+  `components/solar-system/use-repository-detail.ts`,
+  `e2e/solar-system.spec.ts`, `docs/DECISIONS.md` (D019),
+  `docs/EXPERIENCE_SPEC.md`, `PROGRESS.md`, `AUDIT_LOG.md` (this entry).
+- **Commands executed:** `npm run lint`, `npm run type-check`,
+  `npm test`, `npm run build`, `npm run test:e2e` (×7 full runs across
+  the session), targeted `npx playwright test` stress runs
+  (`--repeat-each` up to 8, `--workers` up to 8). All final-tree runs
+  green as itemized above.
+- **Decisions made:** D019 (DOM-pill interaction model; decorative
+  comets). Retarget-replaces-history semantics (one return action per
+  selection session, matching EXPERIENCE_SPEC's single-return promise).
+  Reduced-motion cut testing via rAF-timeline endpoint sampling rather
+  than wall-clock waits.
+- **Unresolved risks:** the one unreproduced desktop e2e failure noted
+  in Actions 2 (never seen again across ~30 runs including 5+1
+  consecutive clean full suites); touch-target sizing consciously
+  deferred to M7; headless SwiftShader remains a proxy for real mobile
+  GPUs until M7's fuller pass.
+- **Git status:** all M5 work uncommitted in the working tree on `main`
+  per the no-commit-without-permission rule (nothing committed, nothing
+  pushed this session).
+- **Next action:** resume M6 (constellations, clouds, wormholes, comets,
+  timeline) from this tree, per the user's explicit instruction in this
+  session. M7 will not be started.
+
+---
+
+## Entry 12 — 2026-07-20T08:24:00Z
+
+- **Objective:** Implement M6 (constellations, nebula clouds, dark
+  stars/black holes, wormholes, galaxy comets, timeline scrubber) from
+  the working tree left clean after M5's close-out (Entry 11), per the
+  user's instruction to resume M6 after M5 was verifiably complete. Do
+  not redo M5 architecture, repeat already-passed M5 checks unnecessarily,
+  or begin M7.
+- **Context inspected:** `docs/DATA_MODEL.md` (derived fields:
+  `isComet`, `isBlackHole`, category fallback chain), `docs/
+  VISUAL_LANGUAGE.md` (mappings, restrictions, final palette),
+  `docs/EXPERIENCE_SPEC.md` (timeline/touch-target text), D014
+  (determinism), D016 (budgets), `lib/github/types.ts`,
+  `data/overrides.ts` (confirmed empty — no live wormhole/black-hole
+  instances possible against real data), `components/galaxy/Stars.tsx`,
+  `star-colors.ts`, `GalaxyControls.tsx`, `lib/github/sort.ts`,
+  `lib/layout/hash.ts` before writing anything.
+- **Actions performed:**
+  1. Built `components/galaxy/effects-model.ts`: pure, deterministic view
+     models for every M6 layer (`starTreatment`, `constellationsFor`,
+     `wormholesFor`, `galaxyCometsFor`, `cloudsFor`, `timelineBounds`/
+     `createdByEndOf`) — driven only by `NormalizedRepository`/override
+     data, stable-sorted, input-order independent. 22 unit tests in
+     `effects-model.test.ts`, including the required archived-without-
+     influence negative case and "never inferred from shared language/
+     topic/category" for wormholes.
+  2. Built six render components: `Constellations.tsx` (one batched
+     LineSegments + DOM label projection), `Wormholes.tsx` (batched
+     curve lines + additive flow particles, reduced-motion-gated),
+     `Comets.tsx` (batched tapered additive trails, static under
+     reduced motion), `Clouds.tsx` (≤ 8 billboard sprites, seeded
+     texture, behind-content by construction), `BlackHoles.tsx`
+     (billboarded accretion ring, gated on `isBlackHole` only),
+     `Timeline.tsx` (labeled DOM range input).
+  3. Wired all layers into `Galaxy.tsx`; gave dark stars/black holes
+     distinct star tones and glow scaling in `Stars.tsx`/`star-colors.ts`;
+     added constellation/comet/black-hole text cues to
+     `StarListbox.tsx`.
+  4. Discovered live data is single-year (all 17 repositories created in
+     2026) — a year-granularity timeline would be a dead control and
+     its own e2e test would never exercise it. Reworked to month
+     granularity (D020) before this was caught by review, not after.
+  5. Ran both required reviews. `threejs-reviewer`: 1 medium (per-frame
+     `.filter()` allocation in the constellation label loop, against the
+     codebase's own no-per-frame-allocation discipline) — fixed with a
+     manual counting loop; 1 low (a `frustumCulled` inconsistency,
+     actually correct as written) — fixed with a clarifying comment;
+     confirmed clean on draw-call growth, disposal, determinism,
+     frameloop demand/never behavior, and mobile cloud overdraw. The
+     first invocation of this review was interrupted mid-run by a
+     session-limit error; resumed from its transcript once the limit
+     reset and it completed cleanly with no loss of findings.
+     `accessibility-reviewer`: 1 **high** — comet/black-hole status
+     (`isComet`/`isBlackHole`) was only reaching screen readers via the
+     listbox's sr-only text; the visible hover/keyboard-focus info card
+     (the documented hover/focus-parity surface) had no equivalent, and
+     neither field is reliably inferable from `projectStatus` text alone
+     — fixed by adding the same cues to the visible card. 1 medium — a
+     star's constellation membership had no per-star text equivalent
+     anywhere in `/universe` (the DOM constellation labels are
+     `aria-hidden`) — fixed by adding category to both the listbox
+     option text and the visible card, and corrected the now-inaccurate
+     "decorative duplicate" comment. 1 low — wormhole relationship-vs-
+     influence sub-type is color-only in the canvas — deferred
+     (documented in PROGRESS.md; a real text distinction already exists
+     on `/projects/[repository]`).
+  6. Discovered the local Playwright config rebuilt the app (and thus
+     refetched all repository detail from GitHub) on every
+     `test:e2e` invocation, which exhausted the unauthenticated
+     60-requests/hour budget after a few runs during this session and
+     stalled work for roughly two hours across two rate-limit windows.
+     Fixed `playwright.config.ts` to reuse an already-running server
+     (`reuseExistingServer: true`) — a one-line config change, not a
+     product/architecture change, so not treated as separate scope.
+  7. Live verification once the rate limit recovered: built once against
+     fresh live data, started the server manually, ran the full e2e
+     suite once against it (no further builds), then took desktop/mobile
+     screenshots of the live `/universe` (Playwright script run from the
+     project directory, immediately deleted afterward) and read
+     `window.__nebula.drawCalls()` plus console output directly from the
+     running page. Screenshots confirmed constellation lines/labels,
+     cloud tinting, and comet trails all render correctly and legibly
+     against live data on both viewports; the timeline control does not
+     overlap other chrome. Dark stars/black holes/wormholes have no live
+     instances to screenshot (all current repositories are `active`;
+     overrides file is empty) — verified by unit test and code review
+     instead, noted honestly in PROGRESS.md rather than claimed as
+     visually confirmed.
+- **Files touched:** `components/galaxy/effects-model.ts` (+`.test.ts`),
+  `Constellations.tsx`, `Wormholes.tsx`, `Comets.tsx`, `Clouds.tsx`,
+  `BlackHoles.tsx`, `Timeline.tsx` (new); `Galaxy.tsx`, `Stars.tsx`,
+  `StarListbox.tsx`, `star-colors.ts`, `e2e/galaxy.spec.ts`,
+  `playwright.config.ts` (modified); `docs/DECISIONS.md` (D020),
+  `docs/VISUAL_LANGUAGE.md`, `PROGRESS.md`, `AUDIT_LOG.md` (this entry).
+- **Commands executed:** `npm run lint`, `npm run type-check`, `npm test`
+  (repeated through the session; final: 165/165), `npm run build`
+  (multiple; final one against fresh live data), `npm run test:e2e`
+  (final clean run: 106/106, 0 skipped, against the manually-started
+  server so no additional GitHub calls were spent); a one-off Playwright
+  screenshot/instrumentation script run directly against the live
+  server and deleted immediately after.
+- **Decisions made:** D020 (timeline month granularity). Deferred the
+  low-severity wormhole color-only sub-type finding rather than fixing
+  it, to avoid scope creep on a real-but-minor gap with an existing text
+  backup. `reuseExistingServer: true` in Playwright config, to keep
+  local/CI e2e runs inside the unauthenticated GitHub rate-limit budget.
+- **Unresolved risks:** dark-star/black-hole/wormhole visual rendering
+  is verified by unit test and static review only, not live screenshot,
+  because current live data has no dormant/archived repositories and no
+  authored overrides — this is pre-existing (M2 documented the empty
+  `topicCategoryMap`/overrides as pending author curation, not a
+  defect), not something this milestone could close. The wormhole
+  color-only sub-type distinction (low, deferred) remains open. Headless
+  SwiftShader/mid-tier mobile GPU re-verification remains M7's scope, as
+  before.
+- **Git status:** all M6 work uncommitted in the working tree on `main`
+  per the no-commit-without-permission rule.
+- **Next action:** M6 is complete and verified. Awaiting explicit user
+  permission before any commit/push; awaiting explicit instruction
+  before starting M7 (mobile/accessibility/performance/visual polish
+  pass), per `CLAUDE.md` and the `ship-milestone` skill's
+  one-milestone-per-invocation rule.

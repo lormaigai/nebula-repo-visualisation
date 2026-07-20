@@ -7,15 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
  * and these skip honestly.
  */
 
-declare global {
-  interface Window {
-    __nebula?: {
-      drawCalls: () => number;
-      frame: () => number;
-      cameraPosition: () => number[];
-    };
-  }
-}
+// window.__nebula's type comes from the canonical declaration in
+// components/galaxy/CanvasLifecycle.tsx (project-wide global merging).
 
 /** Returns false (skipping cleanly) when the galaxy can't render here —
  * either no repository data or no WebGL. */
@@ -262,5 +255,59 @@ test.describe("galaxy reduced motion", () => {
     await page.waitForTimeout(1000);
     const frameB = await page.evaluate(() => window.__nebula!.frame());
     expect(frameB).toBe(frameA);
+  });
+});
+
+test.describe("timeline scrubber (M6)", () => {
+  test("is keyboard-operable and filters the galaxy by creation year", async ({
+    page,
+  }) => {
+    test.skip(
+      !(await openGalaxy(page)),
+      "Galaxy unavailable (no data or no WebGL)",
+    );
+    const scrubber = page.getByTestId("timeline-scrubber");
+    test.skip(
+      (await scrubber.count()) === 0,
+      "Single-month portfolio — the timeline only renders for a multi-month range",
+    );
+
+    const counts = async (): Promise<[number, number]> => {
+      const text = await page
+        .getByText(/\d+ of \d+ stars? shown/)
+        .textContent();
+      const match = /(\d+) of (\d+)/.exec(text ?? "");
+      return [Number(match?.[1] ?? -1), Number(match?.[2] ?? -1)];
+    };
+    const [shownBefore, total] = await counts();
+    expect(shownBefore).toBe(total);
+
+    const min = await scrubber.getAttribute("min");
+    const max = await scrubber.getAttribute("max");
+    await scrubber.focus();
+
+    // Home jumps to the earliest creation month; later repositories leave
+    // the visible set (real createdAt data, not a cosmetic control).
+    await page.keyboard.press("Home");
+    await expect(scrubber).toHaveValue(min!);
+    await expect(page.getByTestId("timeline-caption")).toHaveText(
+      /^Universe as of [A-Z][a-z]+ \d{4}$/,
+    );
+    const [shownAtStart] = await counts();
+    expect(shownAtStart).toBeGreaterThanOrEqual(1);
+    expect(shownAtStart).toBeLessThan(total);
+
+    // Arrow keys step month by month.
+    await page.keyboard.press("ArrowRight");
+    await expect(scrubber).toHaveValue(String(Number(min) + 1));
+
+    // End returns to the present and restores the whole universe.
+    await page.keyboard.press("End");
+    await expect(scrubber).toHaveValue(max!);
+    await expect(page.getByTestId("timeline-caption")).toHaveText(
+      "Showing the whole universe",
+    );
+    const [shownAfter] = await counts();
+    expect(shownAfter).toBe(total);
   });
 });

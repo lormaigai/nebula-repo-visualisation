@@ -10,10 +10,8 @@ import type { StarView } from "./Galaxy";
  * `aria-activedescendant`. Arrow keys and Home/End move the active star;
  * Tab moves past the whole galaxy in one step. The visible focus indicator
  * is the positioned focus ring over the star itself (rendered by Galaxy);
- * the options are screen-reader content.
- *
- * Enter/Space selection is deliberately absent — star selection and the
- * fly-in are M5 scope (PROGRESS.md).
+ * the options are screen-reader content. Enter/Space selects the active
+ * star (docs/EXPERIENCE_SPEC.md "Star selection").
  */
 
 interface StarListboxProps {
@@ -24,6 +22,16 @@ interface StarListboxProps {
   activeId: number | null;
   onActiveIdChange: (id: number | null) => void;
   onFocusChange: (focused: boolean) => void;
+  /** The star whose solar system is currently open (?repo=), or null.
+   * Drives aria-selected — actual selection state, NOT the arrow-key
+   * cursor, which aria-activedescendant already conveys. Conflating the
+   * two left screen-reader users unable to tell which project was open
+   * while browsing other options (M5 accessibility-review finding). */
+  selectedId: number | null;
+  /** Selects the active star (Enter/Space). */
+  onSelect: (id: number) => void;
+  /** The listbox element — Galaxy uses it as the focus-return fallback. */
+  listboxRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export function StarListbox({
@@ -31,6 +39,9 @@ export function StarListbox({
   activeId,
   onActiveIdChange,
   onFocusChange,
+  selectedId,
+  onSelect,
+  listboxRef,
 }: StarListboxProps) {
   const instructionsId = useId();
   const activeIndex = stars.findIndex((star) => star.repo.id === activeId);
@@ -56,8 +67,8 @@ export function StarListbox({
         break;
       case "Enter":
       case " ":
-        // Selection is M5 scope; swallow so Space never scrolls the page.
         event.preventDefault();
+        if (activeId !== null) onSelect(activeId);
         return;
       default:
         return;
@@ -80,6 +91,7 @@ export function StarListbox({
           changed on every filter keystroke was noisy or silent depending
           on the screen reader (M4 accessibility-review finding). */}
       <div
+        ref={listboxRef}
         role="listbox"
         tabIndex={0}
         aria-label="Stars in the galaxy"
@@ -100,11 +112,17 @@ export function StarListbox({
             key={star.repo.id}
             id={`galaxy-star-${star.repo.id}`}
             role="option"
-            aria-selected={star.repo.id === activeId}
+            aria-selected={star.repo.id === selectedId}
           >
             {star.repo.customTitle ?? star.repo.name},{" "}
             {star.repo.primaryLanguage ?? "no language detected"},{" "}
-            {formatProjectStatus(star.repo.projectStatus)}.{" "}
+            {formatProjectStatus(star.repo.projectStatus)},{" "}
+            {star.repo.category} constellation.{" "}
+            {star.repo.id === selectedId ? "Currently open. " : ""}
+            {/* Text equivalents of the M6 canvas treatments — meaning is
+                never shape/color-only (docs/VISUAL_LANGUAGE.md). */}
+            {star.repo.isComet ? "New or experimental. " : ""}
+            {star.repo.isBlackHole ? "Influential archived project. " : ""}
             {star.repo.customSummary ?? star.repo.description ?? ""}
           </div>
         ))}

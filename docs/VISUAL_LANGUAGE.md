@@ -123,6 +123,60 @@ also text in the info card, listbox options, and accessible pages.
 Background dust sprites use `#46557a` at 55% opacity — visibly dimmer
 than any repository star.
 
+### Planet tones (`components/solar-system/SolarSystem.tsx`, M5)
+
+Planets reuse the same eight-tone set, deliberately quieter than stars
+(smaller, no glow): source `#cfdaf0`, demo `#eec98a`, story/README
+`#f6eedd`, screenshots `#e39a83`, architecture `#a9c3ef`, documentation
+`#d5bfa4`, releases `#f3dfae`. Orbit lines are `#2a3450` at 70% — visible
+against space, dimmer than any label. PR comets are warm white
+`#f6eedd`. Meaning is never color-only: every planet carries a DOM text
+label, and the full PR list lives in the detail panel.
+
+While a star is selected, surrounding stars dim to 16% brightness via
+instance attributes (they never disappear); a filtered-out galaxy star
+dims to 7%.
+
+### Galaxy layers (M6)
+
+All M6 layers are deterministic functions of repository/override data
+(`components/galaxy/effects-model.ts`) — nothing is inferred or random.
+
+- **Constellation lines** (`Constellations.tsx`): members of a category
+  chained in stable order, `#2a3450` at 45% opacity (10% while a star is
+  selected), one batched draw call. Labels are DOM text (uppercase,
+  tracked, `--color-foreground` at 85% with a dark text shadow) at the
+  members' centroid — visible at rest, hidden only when off-frustum.
+- **Dark stars** (dormant, or archived without influence): core tone
+  `#5d6675` (cool slate, outside the warm stellar set), glow at 45%
+  scale. Status remains text in the listbox/card/pages.
+- **Black holes** (`BlackHoles.tsx`; archived + authored influence
+  only): near-black core `#141926` with no glow, plus a billboarded
+  accretion ring in warm dust `#d5bfa4` (85% opacity) — legacy framing,
+  never failure iconography. Listbox text: "Influential archived
+  project."
+- **Wormholes** (`Wormholes.tsx`; authored `relationships` /
+  `influencedProjects` only): quadratic arcs over the disc, one batched
+  line draw call — relationship links `#cfdaf0`, influence links
+  `#d5bfa4`, 50% opacity. Motion allowed: 3 additive flow particles per
+  link (one Points draw call). Reduced motion: the static line alone.
+- **Galaxy comets** (`Comets.tsx`; `experimental` or ≤ 90-day repos):
+  additive tapered trails in warm white `#f6eedd` pointing away from the
+  galaxy core, one batched draw call. Motion allowed: gentle tail-length
+  breathing. Reduced motion: a static 70%-length trail glyph, zero
+  per-frame work. Listbox text: "New or experimental."
+- **Nebula clouds** (`Clouds.tsx`): at most 8 billboard sprites (largest
+  categories, count-then-name deterministic), tinted by the members'
+  dominant language tone at 14% additive opacity (4% while selected),
+  `renderOrder -1` + no depth write so they always paint behind stars —
+  and every label/control is a DOM overlay above the canvas, so clouds
+  can never obscure navigation, labels, or focus indicators.
+- **Timeline** (`Timeline.tsx`): a labeled DOM range input (bottom
+  left, galaxy view only), one step per creation month — month
+  granularity keeps a single-year portfolio scrubbable; filtering
+  reuses the star visibility pipeline (hidden stars dim to the
+  filtered brightness).
+
 ### Activity brightness tiers (`star-colors.ts`)
 
 Recent activity (from `pushedAt`) maps to a static brightness multiplier:

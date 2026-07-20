@@ -386,3 +386,63 @@ earlier one marks the earlier one `superseded` and references the new ID.
   proves too aggressive in practice, a narrow bounded retry for plain
   5xx (while still fast-failing on 429/secondary-rate-limit) is the
   documented fallback to revisit here.
+
+## D019 — Solar-system interaction lives in DOM pills; canvas planet/comet meshes are decorative
+
+- **Date:** 2026-07-19
+- **Status:** accepted (M5)
+- **Context:** `EXPERIENCE_SPEC.md`'s touch-target rule grouped "stars,
+  planets, PR comets" as interactive canvas objects needing ~44 px
+  effective hit areas via raycast padding. M5's implementation renders
+  planet and comet meshes with no canvas pointer handlers at all: every
+  planet's real control is its projected DOM pill (a genuine `<a>` or
+  `<button>` in `PlanetLabels.tsx`), and PR comets have no per-comet
+  interaction — the full open-PR list, with links, lives in the DOM
+  detail panel. The M5 accessibility review flagged the divergence.
+- **Decision:** Keep the DOM-pill model and record it as intentional.
+  Real DOM controls are focusable, labelled, and screen-reader-visible
+  for free — canvas raycast targets would need a parallel DOM shadow
+  anyway to be accessible, duplicating what the pills already are.
+  Comets stay non-interactive because their information (the PR list) is
+  fully available in the panel; a per-comet canvas target would add hit-
+  testing cost and an accessibility surface with no unique information.
+  The canvas 44 px raycast-padding rule continues to apply to stars,
+  where it is implemented (`Stars.tsx`, 22 px screen-space radius).
+- **Alternatives considered:** Raycast-padded canvas hit areas for
+  planets/comets mirroring the star implementation (rejected: duplicates
+  the DOM pills' role while being invisible to assistive tech).
+- **Consequences:** `EXPERIENCE_SPEC.md`'s touch-target wording is
+  updated to scope raycast padding to stars and route planet/comet
+  interaction through DOM controls. The pills and panel controls are
+  currently ~24–28 px tall — at or above the WCAG 2.5.8 AA floor but
+  under the project's own ~44 px bar; M7's DOM touch-target pass (which
+  already owns the same gap for M4's filter checkboxes) owns bringing
+  them to ≥ 44 px effective size.
+
+## D020 — Timeline scrubber granularity is calendar months, not years
+
+- **Date:** 2026-07-20
+- **Status:** accepted (M6)
+- **Context:** `docs/EXPERIENCE_SPEC.md` specifies the timeline as
+  filtering "how it looked at an earlier date." A year-step scrubber
+  collapses to a single, useless position for a portfolio whose
+  repositories all share one creation year — true of this site's live
+  data today (all 17 repositories created in 2026). Both the acceptance
+  criterion (a real Playwright keyboard test) and the everyday
+  usefulness of the control depend on it having more than one position.
+- **Decision:** `timelineBounds()`/`createdByEndOf()` in
+  `components/galaxy/effects-model.ts` operate on a month index
+  (`year * 12 + month`) rather than a bare year. The scrubber still
+  collapses (renders nothing) if every repository shares one calendar
+  month, but that is a much narrower, more honest case than "shares one
+  year."
+- **Alternatives considered:** Year granularity as originally drafted
+  (rejected: dead control against real data); day granularity (rejected:
+  needless precision — the product intent is "how the universe looked,"
+  not an exact diary; also harder to label legibly on a compact DOM
+  scrubber).
+- **Consequences:** `TimelineBounds` is `{ minMonth, maxMonth }`, not
+  `{ minYear, maxYear }`; the caption reads "Universe as of July 2026"
+  rather than a bare year. No change to `docs/DATA_MODEL.md` — this is
+  presentation granularity over the existing `createdAt` field, not a
+  new field.

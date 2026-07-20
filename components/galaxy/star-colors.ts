@@ -38,6 +38,20 @@ const PINNED_TONES: Record<string, string> = {
 /** Tone for repositories with no detected language ("uncharted" feel). */
 export const UNKNOWN_LANGUAGE_TONE = "#b9c0cf";
 
+/** Dark stars (dormant, or archived without an influence relationship —
+ * docs/VISUAL_LANGUAGE.md): a cool slate clearly outside the warm stellar
+ * set, dimmer than every language tone. Meaning is never color-only —
+ * status is text in the info card, listbox, and accessible pages. */
+export const DARK_STAR_TONE = "#5d6675";
+
+/** Black-hole core (archived + authored influence): near-black — the
+ * billboarded accretion ring carries the visibility (BlackHoles.tsx). */
+export const BLACK_HOLE_CORE_TONE = "#141926";
+
+/** Black-hole accretion ring tone — warm dust, framing legacy rather
+ * than failure (docs/VISUAL_LANGUAGE.md restriction). */
+export const BLACK_HOLE_RING_TONE = "#d5bfa4";
+
 export function starTone(primaryLanguage: string | null): string {
   if (primaryLanguage === null) return UNKNOWN_LANGUAGE_TONE;
   const pinned = PINNED_TONES[primaryLanguage];
