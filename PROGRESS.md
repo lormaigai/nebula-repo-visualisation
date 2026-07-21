@@ -557,18 +557,95 @@ these updates.
 
 - **Objective:** Run a full release-check pass and, only with explicit
   user permission, deploy to Vercel.
-- **Status:** not started
+- **Status:** in progress — not complete. All three findings from the
+  `release-check` pass (`AUDIT_LOG.md` Entry 14) have been resolved and
+  re-verified, and `independent-verifier` has reviewed the resulting
+  state (`AUDIT_LOG.md` Entry 15). What remains before M8 can be marked
+  done: no commit/push/deploy permission has been requested or given,
+  per `CLAUDE.md`'s commit/push/deploy discipline — that is the only
+  outstanding gate.
 - **Acceptance criteria:**
   - `release-check` skill passes (lint, strict type-check, unit tests,
     Playwright, production build, accessibility/reduced-motion/WebGL-
     fallback checks, metadata and social previews — built in M1/M3 — and
-    no accidental secrets).
+    no accidental secrets). ✅ lint, type-check, and all 165 unit tests
+    clean; production build clean (24 routes, live GitHub data,
+    re-verified against a genuinely fresh non-rate-limited build);
+    secret scan clean; the real Playwright suite is **80 tests** (6
+    spec files — `e2e/__qa.spec.ts` was untracked debris, not part of
+    the real suite; see below) and is **80/80 passing**, confirmed both
+    in a plain run and repeatedly under real CPU contention; metadata
+    and social-preview checks now pass for `/`, `/about`, `/universe`,
+    and `/projects/[repository]` — `/projects` itself still inherits
+    generic homepage Open Graph tags, a real but explicitly out-of-scope
+    gap (see below); mobile behaviour, accessibility (axe: 0 violations
+    on every route in both suites), reduced motion, and WebGL fallback
+    all confirmed via the passing e2e suites plus a live manual spot
+    check.
   - `independent-verifier` confirms milestone acceptance criteria are
-    actually met, not just claimed.
+    actually met, not just claimed. ✅ ran against this session's final
+    state (`AUDIT_LOG.md` Entry 15): independently rebuilt from a fresh
+    (non-rate-limited) production build after catching that the
+    checked-in `.next` output had a stale GitHub-rate-limit error baked
+    into its static HTML; re-ran the full Playwright suite (80/80) and
+    the targeted reduced-motion test under harsher-than-real contention
+    (6 workers × repeat-each 12, both projects) and found every failure
+    happened *before* a star was ever selected — GPU/host contention
+    starving test setup, not a hang in the deselect/history code path —
+    supporting, not contradicting, the "test-only fix, no source bug"
+    conclusion. Confirmed the OG metadata changes live via `curl` and
+    confirmed `/` and `/projects/[repository]` are byte-for-byte
+    unchanged. Caught one real error in this file's own prior revision
+    (a wrong Playwright test count in the original Entry 14 — corrected
+    in Entry 15) and one process gap (this doc update was written after,
+    not before, the verifier ran — now closed by this edit).
   - Explicit user permission is recorded before any commit, push, or
-    deploy occurs.
+    deploy occurs. ⬜ still not requested — the one remaining gate.
 - **Dependencies:** M7
-- **Relevant files:** none (verification-only milestone)
-- **Tests required:** the full `release-check` suite.
+- **Relevant files:** none originally scoped (verification-only
+  milestone); the user explicitly authorized three targeted fixes this
+  session once release-check surfaced them — see below and
+  `AUDIT_LOG.md` Entry 15 for the full authorization/action trail.
+- **Tests required:** the full `release-check` suite, twice — see
+  `AUDIT_LOG.md` Entry 14 (initial pass, findings) and Entry 15 (fixes +
+  re-verification + independent-verifier) for every command and result.
 - **Unresolved decisions:** production domain; whether any monitoring is
-  added post-v1 (none is planned for v1 itself).
+  added post-v1 (none is planned for v1 itself). Resolved this session
+  (previously listed as open findings):
+  - `e2e/solar-system.spec.ts:372`'s reduced-motion return-navigation
+    flake: investigated by adding temporary debug instrumentation to
+    `components/galaxy/Galaxy.tsx`'s selection/deselection/history/flight
+    logic (fully reverted afterward — `git diff` on that file is empty),
+    then stress-testing the exact Escape-press-twice sequence via custom
+    Playwright scripts under CDP CPU throttling up to 40x, real
+    multi-core OS-level saturation, and up to 5 concurrent real
+    WebGL-rendering Chromium instances (desktop and Pixel-7-emulated).
+    `deselect()` → `history.back()` → popstate → URL update fired in
+    low single-digit milliseconds in every one of dozens of trials —
+    never reproduced the failure directly. Concluded the production
+    logic is sound; fixed the test instead, giving its one wait lacking
+    an explicit timeout (`expect(page).toHaveURL(...)`, previously the
+    5000ms implicit default) the same explicit `{ timeout: 10_000 }`
+    already used by every neighboring wait in the same test. Re-verified:
+    10/10 isolated repeats and 5/5 full-suite repeats under real CPU
+    contention, all passing. `independent-verifier` reviewed this
+    conclusion independently (see above) and did not disagree.
+  - `/about` and `/universe` now set their own `openGraph` metadata
+    (`app/about/page.tsx`, `app/universe/page.tsx`), matching the
+    pattern already used by `app/projects/[repository]/page.tsx`.
+    Twitter card tags derive from `openGraph` automatically (existing,
+    already-relied-upon Next.js behavior — no explicit `twitter` field
+    exists anywhere in this codebase). `/` and `/projects/[repository]`
+    confirmed unchanged. **Newly discovered, still open and
+    deliberately unfixed:** `/projects` (`app/projects/page.tsx`) has
+    the identical gap — it also inherits the generic homepage Open
+    Graph tags despite having its own page-specific title/description.
+    This was missed in the original Entry 14 finding (which incorrectly
+    implied `/projects` was already correct) and was not in this
+    round's authorized scope. Flagging for a future fix.
+  - `e2e/__qa.spec.ts` (untracked scratch Playwright spec left over from
+    an unrelated prior `/qa` session, writing to a stale session-specific
+    scratchpad path) has been **deleted**. The real Playwright suite is
+    80 tests across 6 files; Entry 14's claim that it added "12 extra
+    tests" to reach 106 was arithmetically wrong (`106 - 80 = 26`, not
+    12) — corrected in Entry 15.

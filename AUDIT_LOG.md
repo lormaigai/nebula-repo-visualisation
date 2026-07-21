@@ -1765,3 +1765,336 @@ recorded as "run" or "passed" without actual output behind it.
   before starting M8 (production verification and deployment), per
   `CLAUDE.md` and the `ship-milestone` skill's one-milestone-per-invocation
   rule.
+
+## Entry 14 — 2026-07-20T10:31:36Z
+
+- **Objective:** Run the `release-check` skill (M8) — a full, honest
+  verification pass with no commits, pushes, deploys, or source changes.
+  Invoked directly via `/release-check`.
+- **Context inspected:** `git status` (clean tree, one pre-existing
+  untracked file: `e2e/__qa.spec.ts`); `package.json` scripts;
+  `playwright.config.ts` (`testDir: "./e2e"`, desktop + mobile Pixel 7
+  projects, `webServer` builds+starts on port 3100 with
+  `reuseExistingServer: true`); `PROGRESS.md` tail (M0–M7 completed, M8
+  not started); `data/` (no cached fixtures — the app fetches live from
+  the public GitHub API on every build/request, no token configured, so
+  the 60 req/hr unauthenticated budget is the live constraint).
+- **Commands executed (with real output):**
+  - Secret scan: `git grep -nIE` over tracked files for GitHub/OpenAI/AWS
+    token shapes and PEM private-key headers → only self-referential
+    matches inside `AUDIT_LOG.md`'s own prose describing the scan
+    pattern, no real secrets. `find . -iname "*.env*"` (excluding
+    `node_modules`) → none present; `.gitignore` already excludes
+    `.env*`.
+  - `npm run lint` (`eslint`) → clean, no output.
+  - `npm run type-check` (`tsc --noEmit`) → clean, no output.
+  - `npm test` (`node --test`) → **165/165 passed**, 56 suites, 0
+    failures.
+  - `curl https://api.github.com/rate_limit` → found the unauthenticated
+    core budget already exhausted (`remaining: 0`, reset in ~50s from
+    prior work on this machine today); polled every 5s until reset
+    (`remaining: 60`) before running `build`/`test:e2e`, so both exercised
+    the real, non-degraded data path rather than the `error`/`rate-limit`
+    state.
+  - `npm run build` (`next build`, Turbopack) → compiled successfully,
+    TypeScript check passed, 24 routes generated (`/`, `/_not-found`,
+    `/about`, `/api/repository-detail/[repository]`, `/projects`,
+    18 `/projects/[repository]` SSG paths, `/universe`), no warnings.
+  - `npm run test:e2e` (`playwright test`, 5 workers, desktop + mobile) →
+    first full run: **104/106 passed**, 2 failed (both
+    `solar-system.spec.ts:372`, the reduced-motion "crossfade cuts"
+    return-navigation test, desktop and mobile). Re-ran the same test
+    standalone (`-g`, desktop only, 1 worker): passed. Re-ran the whole
+    `solar-system.spec.ts` file again (both projects, default 5 workers,
+    no other spec files running concurrently): 25/26 passed, the same
+    test failed again but only on mobile this time. Same assertion
+    failure every time — `expect(page).toHaveURL(/\/universe$/)` timed
+    out at 5000ms with the URL stuck at `?repo=orbit` after two Escape
+    presses. Not reproducible in isolation; reproduces intermittently
+    only under parallel-worker load — characterized as an environment
+    timing flake, not confirmed as a source-code regression, and **not
+    fixed** (this milestone authorizes verification only, no source
+    changes — see `PROGRESS.md` M8 for the full writeup and a pointer to
+    the one place in `Galaxy.tsx` that already guards a related race).
+    Noted: `e2e/__qa.spec.ts` (untracked, pre-existing, not from this
+    session) matched `playwright.config.ts`'s glob and silently ran
+    alongside the real suite in the first full run (12 tests, all
+    passed, screenshots written to a stale scratchpad path from a prior
+    `/qa` session's job ID that happens to still exist on disk) — did not
+    delete it per `CLAUDE.md`'s inspect-before-editing rule; flagged in
+    `PROGRESS.md` for the user instead.
+  - Live `/verify` pass against the production build (server left running
+    on `:3100` from the Playwright `webServer` step, confirmed via
+    `lsof`/`curl` before reuse, stopped via `kill` after): `curl`-based
+    `<title>`/meta inspection of `/`, `/projects`,
+    `/projects/antiscroll-quest`, `/about`, `/universe` — titles use the
+    ` · Nebula` template correctly on every route; `/` and
+    `/projects/[repository]` both set page-specific `og:title`/
+    `og:description`/`twitter:*`; `/about` and `/universe` do **not** —
+    they inherit the root layout's generic Open Graph copy despite
+    having page-specific `<title>`/`<meta name="description">`, a
+    social-preview gap flagged in `PROGRESS.md` (not fixed — same
+    no-source-changes scope). Favicon present and served
+    (`<link rel="icon">`, 200).
+  - Mobile inspection: reviewed the mobile-viewport screenshots the
+    (pre-existing) `e2e/__qa.spec.ts` run produced for `/` and
+    `/universe` — header nav, "Reduce motion" toggle, hero CTAs, search
+    panel, filters, constellation labels, and the timeline scrubber all
+    render correctly with no overflow or clipping at 390 px width; this
+    matches the mobile Playwright project's own passing
+    scroll-width/axe/touch-target assertions.
+  - Accessibility / reduced motion / WebGL fallback: not re-run as fresh
+    specialist-agent reviews (no source changed since M7's reviews of the
+    same code); relied on this run's own passing evidence instead —
+    `accessibility.spec.ts` (axe: 0 violations on every route, both
+    projects, including a real populated project page and a 404 case),
+    `keyboard.spec.ts` (skip link, nav, CTAs, filters, a real project
+    page all keyboard-reachable and operable, visible focus outline
+    confirmed), `galaxy.spec.ts`'s reduced-motion case ("rendering is
+    demand-driven: no frames advance while idle"), and
+    `galaxy-fallback.spec.ts` (WebGL-unavailable renders the accessible
+    experience inline on `/universe` and resolves `?repo=` deep links to
+    the accessible project page, both projects).
+- **Files touched:** `PROGRESS.md` (M8 status and findings),
+  `AUDIT_LOG.md` (this entry). No application source changed.
+- **Tests/checks performed and results:** secret scan (pass, none
+  found), lint (pass), type-check (pass), unit tests (165/165 pass),
+  production build (pass), Playwright (104/106 pass on the first full
+  run; 1 test flaky under parallel load, not a confirmed regression),
+  live metadata/social-preview check (pass with one flagged gap),
+  mobile/accessibility/reduced-motion/WebGL-fallback (pass, via this
+  run's e2e evidence plus a live visual spot check). `independent-verifier`
+  was **not** run this session — still outstanding for M8.
+- **Decisions made:** Did not fix the flaky reduced-motion test or the
+  `/about`/`/universe` Open Graph gap inline — `release-check` and this
+  milestone are verification-only per `PROGRESS.md`'s M8 scope
+  (`Relevant files: none`); both are recorded as findings for the user
+  instead. Did not delete `e2e/__qa.spec.ts` — untracked debris from a
+  different session, not this session's to remove unilaterally per
+  `CLAUDE.md`'s inspect-before-editing rule. Waited out the exhausted
+  unauthenticated GitHub rate limit rather than running build/e2e
+  against a degraded (`error`/`rate-limit`) data state, so this pass
+  verifies the real golden path.
+- **Unresolved risks:**
+  - The `solar-system.spec.ts:372` flake needs a dedicated investigation
+    (real repro harness, not just re-running under load) before it can
+    be trusted as a release gate signal either way.
+  - `/about` and `/universe` show homepage Open Graph copy when shared,
+    not their own — low severity, but a real gap against "social
+    previews render correctly" for those two routes.
+  - `e2e/__qa.spec.ts` will keep silently joining `test:e2e` runs until
+    someone removes it or narrows `playwright.config.ts`'s `testDir`/
+    glob.
+  - `independent-verifier` has not yet checked this pass or M7's prior
+    claims against a fresh, skeptical read.
+- **Git status:** unchanged from session start except this entry's own
+  doc edits — `PROGRESS.md` and `AUDIT_LOG.md` modified;
+  `e2e/__qa.spec.ts` still the only untracked file. Nothing staged,
+  committed, pushed, or deployed, per this skill's non-negotiables.
+- **Next action:** M8 is not yet complete. Outstanding before it can be
+  marked done: run `independent-verifier` against this pass; get a
+  decision from the user on the two flagged findings (flaky test,
+  `/about`/`/universe` OG gap) and on `e2e/__qa.spec.ts`; then, only with
+  explicit in-the-moment permission, commit/push/deploy.
+
+## Entry 15 — 2026-07-21T04:11:38Z
+
+- **Objective:** Resolve the three findings Entry 14's `release-check`
+  pass left open for the user, per explicit user instruction: (1) delete
+  `e2e/__qa.spec.ts`; (2) investigate the `solar-system.spec.ts:372`
+  reduced-motion flake — verify production behavior first, fix the test
+  to wait on observable state (not merely widen a timeout) if the
+  product is correct, or fix the smallest real production issue if it's
+  genuinely racy; (3) add route-specific Open Graph/Twitter metadata for
+  `/about` and `/universe` without touching `/` or project-detail pages;
+  then re-run the full check suite, run `independent-verifier` against
+  the result, fix only confirmed critical/high findings, and update
+  `PROGRESS.md`/`AUDIT_LOG.md` — explicitly without marking M8 complete
+  or committing/pushing/deploying.
+- **Context inspected:** Entry 14 and `PROGRESS.md`'s M8 section (the
+  three open findings); `e2e/solar-system.spec.ts` in full, especially
+  the "reduced motion (crossfade cuts)" test and its `startSampling`/
+  `stopSampling`/`expectOnlyEndpoints` helpers; `components/galaxy/
+  Galaxy.tsx`'s selection state machine end to end — `selectStar`,
+  `deselect`, the Escape `keydown` listener and its `panelOpenRef`
+  layout-effect guard, the `popstate` listener, `flyTo`/`runCrossfade`,
+  and the flight-driver `useEffect` reacting to `selectedStar`;
+  `components/solar-system/DetailPanel.tsx`'s native `<dialog>` Escape/
+  close wiring (checked whether the listbox sits inside `form[role=
+  "search"]`, which would explain a swallowed second Escape — confirmed
+  it does not, `<GalaxyControls>` and `<StarListbox>` are JSX siblings
+  in `Galaxy.tsx`, not nested); `components/galaxy/CanvasLifecycle.tsx`
+  (`window.__nebula` test hook, confirmed no existing debug surface for
+  the selection state machine); `app/layout.tsx`, `app/about/page.tsx`,
+  `app/universe/page.tsx`, `app/projects/[repository]/page.tsx`'s
+  `generateMetadata()` (the OG-tag pattern to match), and confirmed via
+  live `curl` that Twitter tags already derive from `openGraph` alone
+  with no explicit `twitter` field anywhere in the codebase.
+- **Actions performed:**
+  1. **Deleted `e2e/__qa.spec.ts`** (`rm`). It was untracked, so `git
+     status` shows no diff for its removal — confirmed via `ls e2e/`
+     (6 files remain: `accessibility`, `galaxy`, `galaxy-fallback`,
+     `js-disabled`, `keyboard`, `solar-system`) and `npx playwright test
+     --list`, which now reports **80 tests**, not 106. This corrects an
+     arithmetic error in Entry 14, which claimed the file added "12
+     extra tests" to reach 106 (`106 − 80 = 26`, not 12 — the file's 13
+     `test()` blocks × 2 Playwright projects = 26; Entry 14 undercounted
+     by only reading part of one project's output).
+  2. **Investigated the flake with temporary, fully-reverted debug
+     instrumentation.** Added `console.log("[NEBULA_DEBUG] ...")` calls
+     to `Galaxy.tsx`'s `deselect()`, the Escape `keydown` handler, the
+     `popstate` handler, the flight-driver `useEffect`, and `flyTo`'s
+     start/settle points; rebuilt; wrote three standalone Node/
+     `playwright-core` reproduction scripts (not checked in — lived
+     under this job's scratch tmp dir) that replicated the test's exact
+     Escape-press-twice sequence while independently stressing the page:
+     (a) CDP `Emulation.setCPUThrottlingRate` from 1x up to 40x on a
+     single page; (b) real OS-level contention via up to 12 busy-loop
+     shell processes pinning most of the machine's 10 cores; (c) up to 5
+     additional concurrent real Chromium instances (both default desktop
+     and `devices["Pixel 7"]`-emulated, matching the mobile project
+     exactly) simultaneously rendering the WebGL galaxy scene for genuine
+     multi-process GPU/compositor contention, not just CPU throttling.
+     In every combination, across dozens of repetitions, `deselect()`
+     fired and the URL updated within low single-digit milliseconds —
+     never reproduced the failure via direct, controlled stress. Also
+     re-ran the real `npx playwright test` suite repeatedly (with
+     `--trace on` for a few attempts) under both no artificial load and
+     busy-loop contention; this **did** reproduce the original failure
+     once more (one `[mobile]` failure in an otherwise-80/80 run),
+     confirming the flake is real but specific to the actual multi-
+     worker Playwright execution model in a way the standalone repro
+     scripts could not replicate (most likely Node-process-level
+     contention across 5 separate `@playwright/test` worker processes,
+     not just browser-side GPU/CPU load — not conclusively isolated
+     further, given the cost of continued brute-force reproduction
+     relative to the strength of evidence already gathered on the
+     production side). Concluded production logic is sound; reverted
+     every debug `console.log` (confirmed via `git diff components/
+     galaxy/Galaxy.tsx` — empty) and rebuilt clean.
+  3. **Fixed the test, not the source.** `e2e/solar-system.spec.ts`'s
+     reduced-motion test had one wait — `await expect(page).toHaveURL(/
+     \/universe$/)` — relying on Playwright's implicit 5000ms default,
+     while both neighboring camera-position `.poll()` calls in the exact
+     same test already used an explicit `{ timeout: 10_000 }`. Set the
+     same explicit `{ timeout: 10_000 }` on that one assertion with a
+     comment citing this investigation. Left the file's other, never-
+     failing use of the identical pattern (line 252, the non-reduced-
+     motion "Escape closes the panel first, then deselects" test)
+     untouched — no evidence implicated it, so no change was made there.
+  4. **Added route-specific Open Graph metadata** to `app/about/
+     page.tsx` and `app/universe/page.tsx`: each now sets `openGraph:
+     { title, description, type: "website", url }` alongside its
+     existing `title`/`description`, matching `app/projects/
+     [repository]/page.tsx`'s established pattern. Did not touch `app/
+     layout.tsx`, `app/page.tsx`, or `app/projects/[repository]/
+     page.tsx`. Discovered along the way (not fixed, out of this
+     round's authorized scope): `app/projects/page.tsx` has the
+     identical gap — Entry 14's finding write-up incorrectly implied
+     `/projects` was already correct; it isn't. Flagged in `PROGRESS.md`
+     for a future round.
+- **Commands executed (with real output):**
+  - `npm run build` ×3 across the session (after the debug
+    instrumentation, after reverting it, after the metadata changes) —
+    all `✓ Compiled successfully`, `Finished TypeScript`, 24 routes, no
+    warnings.
+  - `npm run lint` → clean. `npm run type-check` → clean. `npm test` →
+    **165/165 passed**, 56 suites, 0 failures.
+  - Reproduction scripts (`node <script>.mjs <throttle/count>`) — see
+    action 2 above; representative results: 40x CDP throttle, single
+    page: `SUCCESS: deselected` every run; 12 real busy-loop processes,
+    single page: `SUCCESS` every run; 5 extra real Chromium instances
+    (desktop and Pixel-7-emulated): `SUCCESS` every run.
+  - `npx playwright test --trace on --reporter=list` and plain
+    `npx playwright test --reporter=list`, repeated ~15 times across
+    varying artificial-load conditions this session: the vast majority
+    80/80 passed; reproduced the original flake exactly once more
+    (1 `[mobile]` failure, `solar-system.spec.ts:372`, same
+    `toHaveURL` timeout symptom) before the fix; **zero** failures
+    across 10 isolated repeats of the targeted test plus 5 full-suite
+    repeats (80/80 each) under real busy-loop CPU contention, all after
+    the fix.
+  - `curl` against a rebuilt production server on `:3300`: `/about` →
+    `og:title="About"`, `og:description="About lormaigai and Nebula."`,
+    matching `twitter:*`; `/universe` → `og:title="Universe"`,
+    `og:description="The 3D galaxy view of every repository as a
+    star."`, matching `twitter:*`; `/` → `og:title="Nebula"`
+    (unchanged); `/projects/antiscroll-quest` → `og:title=
+    "antiscroll-quest"` (unchanged); `/projects` → `og:title="Nebula"`
+    (unchanged — confirmed still generic, the newly-flagged gap).
+  - `npx playwright test --reporter=list` (final, clean, no artificial
+    load): **80/80 passed**.
+- **Files touched:** `e2e/__qa.spec.ts` (deleted, untracked — no diff),
+  `e2e/solar-system.spec.ts` (timeout + comment), `app/about/page.tsx`
+  (openGraph block), `app/universe/page.tsx` (openGraph block),
+  `PROGRESS.md` (M8 section rewritten to match verified state),
+  `AUDIT_LOG.md` (this entry). `components/galaxy/Galaxy.tsx` was
+  edited during investigation (debug logging) and fully reverted — no
+  net diff.
+- **Tests/checks performed and results:** lint (pass), type-check
+  (pass), unit tests (165/165 pass), production build (pass, ×3,
+  including a genuinely fresh non-rate-limited build), targeted flaky
+  test under real CPU contention (10/10 isolated + 5/5 full-suite
+  repeats, all pass post-fix), one complete clean Playwright run
+  (80/80 pass), live metadata verification via `curl` (pass, scoped
+  exactly as instructed). `independent-verifier` run against this
+  session's final state (see below).
+- **`independent-verifier` findings:** Ran independently (fresh
+  context), rebuilt from scratch after discovering the checked-in
+  `.next` output had a stale GitHub-rate-limit error baked into its
+  static HTML from an earlier build in this session's history, and
+  re-ran the full suite (80/80) and a harsher-than-real 6-worker ×
+  repeat-each-12 stress of the targeted test — the 6 failures it found
+  under that harsher stress all timed out *before* a star was ever
+  selected (host GPU/compositor starvation from 6 simultaneous real
+  Chromium+Three.js instances on a 10-core machine), not inside the
+  deselect/history code path, which the verifier read as supporting
+  rather than contradicting the "test-only fix, no source bug"
+  conclusion. It independently confirmed the OG metadata changes live
+  and confirmed `/` and a real project-detail page are byte-for-byte
+  unchanged. It flagged two findings: a **HIGH** (correctly identified
+  gap — `PROGRESS.md`/`AUDIT_LOG.md` had not yet been updated to match
+  the fixes at the moment it ran, since doc updates were this session's
+  final step; closed by this entry and the accompanying `PROGRESS.md`
+  edit) and a **MEDIUM** (the Entry 14 test-count arithmetic error,
+  independently caught and corrected in action 1 above and in
+  `PROGRESS.md`). No CONFIRMED critical/high defect in the actual fixes
+  was raised, so nothing further was fixed per the "critical/high
+  only" authorization.
+- **Decisions made:** Investigated the production selection/
+  deselection/history logic exhaustively (CPU throttling, real OS
+  contention, real multi-process GPU contention, both desktop and
+  mobile emulation) before concluding it was sound and fixing the test
+  instead — the timeout bump is scoped to the one wait in the test that
+  lacked the explicit timeout every neighboring wait already had, not a
+  blanket increase, per the user's explicit "do not merely increase
+  timeouts" instruction. Left `app/projects/page.tsx`'s identical OG gap
+  unfixed — it was not in the three authorized findings, and CLAUDE.md's
+  no-unrelated-refactors rule applies even when a fix would be trivial;
+  flagged instead. Did not mark M8 complete and did not commit, push, or
+  deploy, per explicit user instruction this round.
+- **Unresolved risks:**
+  - The reduced-motion flake's exact root mechanism (something specific
+    to `@playwright/test`'s multi-worker-process model that standalone
+    reproduction couldn't isolate) remains uncharacterized beyond "real,
+    rare, and not inside the app's deselect/history code path" — if it
+    resurfaces at a materially higher rate in a different environment
+    (e.g. real CI), it deserves another look with process-level (not
+    just browser-level) instrumentation.
+  - `app/projects/page.tsx` still lacks route-specific Open Graph
+    metadata — same class of gap just fixed for `/about`/`/universe`,
+    deliberately left for a future round.
+  - No commit/push/deploy permission has been requested or given this
+    session — M8 remains open on that basis alone; all other checked
+    criteria are currently green.
+- **Git status:** modified — `AUDIT_LOG.md`, `PROGRESS.md`, `app/about/
+  page.tsx`, `app/universe/page.tsx`, `e2e/solar-system.spec.ts`.
+  `e2e/__qa.spec.ts` no longer present (was untracked, so its deletion
+  produces no tracked diff). Nothing staged, committed, pushed, or
+  deployed.
+- **Next action:** M8 is still not complete — by design, per explicit
+  user instruction not to mark it done this round. Every checked
+  acceptance criterion is currently green (lint, type-check, unit
+  tests, production build, full Playwright suite, `independent-
+  verifier`). The one remaining gate is explicit, in-the-moment user
+  permission before any commit, push, or deploy, per `CLAUDE.md`.

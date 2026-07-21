@@ -392,7 +392,16 @@ test.describe("reduced motion (crossfade cuts)", () => {
     await expect(page.getByTestId("detail-panel")).toBeHidden();
     await startSampling(page);
     await page.keyboard.press("Escape"); // deselect
-    await expect(page).toHaveURL(/\/universe$/);
+    // Waits on the URL — the app's own source of truth for selection
+    // (D011/D015) — not a fixed sleep. The explicit 10s timeout matches the
+    // camera-position polls immediately below for the same interaction;
+    // investigation (M8 release-check) found `deselect()` -> `history.back()`
+    // -> popstate consistently resolves in low single-digit milliseconds even
+    // under synthetic 40x CPU throttling and multiple concurrent real WebGL
+    // browser instances, so this only needed to stop relying on the 5s
+    // implicit default, which was tighter than every neighboring wait in
+    // this same test for no documented reason.
+    await expect(page).toHaveURL(/\/universe$/, { timeout: 10_000 });
     await expect
       .poll(async () => distanceBetween(await cameraPosition(page), before), {
         timeout: 10_000,

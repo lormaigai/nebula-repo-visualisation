@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
 import { siteConfig } from "@/data/site";
 
+const aboutDescription = `About ${siteConfig.displayName} and Nebula.`;
+
 export const metadata: Metadata = {
   title: "About",
-  description: `About ${siteConfig.displayName} and Nebula.`,
+  description: aboutDescription,
+  openGraph: {
+    title: "About",
+    description: aboutDescription,
+    type: "website",
+    url: "/about",
+  },
 };
 
 export default function AboutPage() {

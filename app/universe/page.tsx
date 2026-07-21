@@ -6,9 +6,17 @@ import { siteConfig } from "@/data/site";
 import { getRepositories } from "@/lib/github/repositories";
 import { UniverseClient } from "./UniverseClient";
 
+const universeDescription = "The 3D galaxy view of every repository as a star.";
+
 export const metadata: Metadata = {
   title: "Universe",
-  description: "The 3D galaxy view of every repository as a star.",
+  description: universeDescription,
+  openGraph: {
+    title: "Universe",
+    description: universeDescription,
+    type: "website",
+    url: "/universe",
+  },
 };
 
 async function UniverseContent() {
