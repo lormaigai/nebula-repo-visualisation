@@ -2098,3 +2098,137 @@ recorded as "run" or "passed" without actual output behind it.
   tests, production build, full Playwright suite, `independent-
   verifier`). The one remaining gate is explicit, in-the-moment user
   permission before any commit, push, or deploy, per `CLAUDE.md`.
+
+## Entry 16 — 2026-07-21T05:30:29Z
+
+- **Objective:** The user gave explicit, in-the-moment permission —
+  "commit the verified M8 changes, push them to GitHub, and deploy the
+  production release" — closing the one remaining M8 gate from Entry 15.
+  Commit, push, and deploy per that instruction, then record the outcome.
+- **Context inspected:** `git status`/`git diff --stat` (confirmed the
+  same 5 files from Entry 15 — `AUDIT_LOG.md`, `PROGRESS.md`, `app/about/
+  page.tsx`, `app/universe/page.tsx`, `e2e/solar-system.spec.ts` — were
+  still the only changes, nothing unexpected staged); `git remote -v`
+  (empty — this local repo had never been connected to a remote);
+  `.gitignore` (confirmed `.env*` and `.vercel` are excluded before any
+  Vercel tooling touched the working tree).
+- **Actions performed:**
+  1. Staged and committed the 5 files from Entry 15 as `7772f69` ("fix:
+     resolve M8 release-check findings").
+  2. Asked the user for a GitHub remote (none existed) — user provided
+     `https://github.com/lormaigai/nebula-repo-visualisation`.
+     `git ls-remote` showed it wasn't empty (one commit, "Create
+     LICENSE", a GitHub-generated license file with no project overlap).
+     Added it as `origin`, fetched, confirmed via `git merge-base` that
+     local and remote histories were genuinely unrelated (no destructive
+     force-push needed), and merged with `--allow-unrelated-histories`
+     (commit `2df275d`) rather than overwriting the remote's existing
+     commit — preserves the `LICENSE` file the user already had on
+     GitHub instead of discarding it.
+  3. **Push required user action twice**, both surfaced and resolved
+     honestly rather than worked around: first attempt (`git push -u
+     origin main`) failed — `fatal: could not read Username … Device not
+     configured` — no SSH key, no cached HTTPS credential
+     (`git credential-osxkeychain get` for github.com returned nothing),
+     and no `gh` CLI installed in this sandboxed environment, so there
+     was no way for this session to authenticate non-interactively. Asked
+     the user to authenticate via a Personal Access Token. The user's
+     first attempt used this session's own `!`-prefixed bash tool, which
+     also lacks a real TTY and hit the identical "Device not configured"
+     error — so the user was redirected to run `git push -u origin main`
+     from an actual Terminal.app window on their own machine (a real TTY,
+     able to prompt for credentials), which succeeded and cached the
+     credential in macOS Keychain. Verified afterward via `git fetch` +
+     `git log origin/main`: `origin/main` matched local `main` exactly at
+     `2df275d`.
+  4. **Vercel deploy.** `npx vercel whoami` had no cached credentials
+     either and transparently ran its own OAuth device-flow login, which
+     completed on its own (signed in as `leahganon10-6863`, matching the
+     user's account) without needing a separate manual step from the
+     user. `npx vercel link --yes` created a new Vercel project
+     (`leah-ganon/nebula`) but **failed to connect the GitHub repo**
+     for auto-deploy-on-push (`Error: You need admin or write access to
+     the repository … (400)` — the Vercel account and the GitHub account
+     that owns `lormaigai/nebula-repo-visualisation` aren't linked with
+     write access). Did not attempt to work around this (e.g., by trying
+     other credentials) — deployed directly from the local build instead
+     via `npx vercel --prod --yes`, which doesn't require the GitHub
+     connection. Build succeeded in Vercel's own environment (Next.js
+     16.2.10, Turbopack, 24 routes, clean compile) and the deployment
+     reported `"readyState": "READY"`, `"target": "production"`.
+  5. Verified the live deployment independently rather than trusting the
+     CLI's own success report: `curl`'d `/`, `/universe`, `/projects`,
+     and `/about` on the production alias — all `200`, and `/`'s
+     `<title>` rendered as `Nebula`, confirming a real working app, not
+     just a successful upload.
+  6. Updated `PROGRESS.md`'s M8 section (status → completed, permission
+     bullet marked recorded) and appended this entry.
+- **Commands executed (with real output):**
+  - `git commit -m "fix: resolve M8 release-check findings"` → `7772f69`,
+    5 files changed.
+  - `git ls-remote https://github.com/lormaigai/nebula-repo-visualisation.git`
+    → one ref, `9424877` ("Create LICENSE").
+  - `git merge origin/main --allow-unrelated-histories` → clean merge,
+    `2df275d`, 1 file changed (`LICENSE` added, 21 insertions).
+  - `git push -u origin main` (this session) → failed, `Device not
+    configured`. Same command re-run by the user from their own Terminal
+    → succeeded (confirmed via subsequent `git fetch`/`git log
+    origin/main`, exact match at `2df275d`).
+  - `npx vercel whoami` → `leahganon10-6863` (after an automatic,
+    unattended OAuth device-flow completion).
+  - `npx vercel link --yes` → created `leah-ganon/nebula`; GitHub
+    connection step failed with a 400 (access), non-fatal to the deploy.
+  - `npx vercel --prod --yes` → `"status": "ok"`, `"readyState":
+    "READY"`, `"target": "production"`, deployment
+    `dpl_7tBs4RgsGkb6YMPSy6BYL5USNJsP`, production alias
+    `https://nebula-black-tau.vercel.app`.
+  - `curl -s -o /dev/null -w "%{http_code}"` against `/`, `/universe`,
+    `/projects`, `/about` on the production alias → `200` on all four;
+    `curl` + title grep on `/` → `<title>Nebula</title>`.
+- **Files touched:** none beyond what Entry 15 already recorded, plus
+  this entry and the `PROGRESS.md` M8 status update. `LICENSE` was added
+  to the repo via the merge (from the pre-existing remote commit, not
+  authored this session). `.env.local` (a `VERCEL_OIDC_TOKEN`) and
+  `.vercel/` were created locally by the Vercel CLI — both confirmed
+  already covered by `.gitignore` before they were created, never staged.
+- **Tests/checks performed and results:** live production smoke check
+  (4 routes, all `200`, correct title) — the one check added this entry;
+  all release-check-equivalent checks (lint, type-check, unit tests,
+  build, Playwright, `independent-verifier`) were already recorded in
+  Entries 14–15 and were not re-run here since no source changed between
+  that verification and this deploy.
+- **Decisions made:** Merged rather than force-pushed over the remote's
+  existing `LICENSE` commit — preserves the user's existing GitHub
+  content per this project's inspect-before-overwriting discipline, even
+  though the instruction was ambiguous on this point and a force-push
+  would have been faster. Did not attempt to paper over either
+  credential gap (git push, Vercel-GitHub link) with a workaround that
+  would have required handling a secret in this session (e.g. asking the
+  user to paste a PAT into chat, or embedding a token in the remote URL)
+  — routed both through mechanisms where the user (git push) or the CLI
+  itself (Vercel OAuth) handled credentials directly. Deployed via direct
+  CLI upload instead of pursuing the GitHub-linked auto-deploy path
+  further, since the user's instruction was to deploy now, not to wire
+  up continuous deployment — flagging the unlinked GitHub connection
+  below rather than spending further session time on it unasked.
+- **Unresolved risks:**
+  - The Vercel project (`leah-ganon/nebula`) is **not** connected to the
+    GitHub repo for auto-deploy-on-push — every future deploy needs an
+    explicit `vercel --prod` (or the GitHub connection fixed, which needs
+    the Vercel account granted access to the GitHub repo, an action
+    outside this session's authority).
+  - The production URL is Vercel's generated alias
+    (`nebula-black-tau.vercel.app`), not a custom domain — `PROGRESS.md`
+    already lists "production domain" as an unresolved decision from
+    before this session; unchanged by this entry.
+  - `app/projects/page.tsx`'s Open Graph gap (flagged in Entry 15)
+    remains open and unfixed, now live in production as shipped.
+- **Git status:** `main` at `2df275d` (plus this entry's doc-only
+  follow-up commit, made immediately after this entry was written),
+  pushed and matching `origin/main`. Deployed to production at
+  `https://nebula-black-tau.vercel.app`.
+- **Next action:** M8 is complete. Possible future work, none of it
+  blocking: connect the Vercel project to the GitHub repo for
+  auto-deploy-on-push (needs GitHub-side access granted to the Vercel
+  account), pick a custom production domain, and address the
+  `/projects` Open Graph gap.

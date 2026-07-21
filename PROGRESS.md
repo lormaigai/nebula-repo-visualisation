@@ -557,13 +557,17 @@ these updates.
 
 - **Objective:** Run a full release-check pass and, only with explicit
   user permission, deploy to Vercel.
-- **Status:** in progress — not complete. All three findings from the
-  `release-check` pass (`AUDIT_LOG.md` Entry 14) have been resolved and
-  re-verified, and `independent-verifier` has reviewed the resulting
-  state (`AUDIT_LOG.md` Entry 15). What remains before M8 can be marked
-  done: no commit/push/deploy permission has been requested or given,
-  per `CLAUDE.md`'s commit/push/deploy discipline — that is the only
-  outstanding gate.
+- **Status:** completed. All `release-check` findings (`AUDIT_LOG.md`
+  Entry 14) were resolved and re-verified (Entry 15), `independent-
+  verifier` reviewed the result, and the user gave explicit permission
+  to commit, push, and deploy. That work is done (`AUDIT_LOG.md`
+  Entry 16): commit `7772f69` (fix) merged with the remote's pre-existing
+  `LICENSE` commit at `2df275d`, pushed to
+  `https://github.com/lormaigai/nebula-repo-visualisation` (`main`), and
+  deployed to production at **https://nebula-black-tau.vercel.app**
+  (Vercel project `leah-ganon/nebula`, deployment `dpl_7tBs4RgsGkb6YMPSy6BYL5USNJsP`),
+  verified live via `curl` on `/`, `/universe`, `/projects`, and
+  `/about` (all `200`, correct `<title>`).
 - **Acceptance criteria:**
   - `release-check` skill passes (lint, strict type-check, unit tests,
     Playwright, production build, accessibility/reduced-motion/WebGL-
@@ -600,7 +604,12 @@ these updates.
     in Entry 15) and one process gap (this doc update was written after,
     not before, the verifier ran — now closed by this edit).
   - Explicit user permission is recorded before any commit, push, or
-    deploy occurs. ⬜ still not requested — the one remaining gate.
+    deploy occurs. ✅ the user explicitly requested "commit the verified
+    M8 changes, push them to GitHub, and deploy the production release"
+    — recorded in `AUDIT_LOG.md` Entry 16, which also records that
+    GitHub push and Vercel auth both required the user to complete
+    credential steps themselves (no stored credentials existed in this
+    environment) before the push/deploy could proceed.
 - **Dependencies:** M7
 - **Relevant files:** none originally scoped (verification-only
   milestone); the user explicitly authorized three targeted fixes this
